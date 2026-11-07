@@ -1,0 +1,193 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Campus {
+  GIU
+  GUC
+  BERLIN
+}
+
+enum Role {
+  STUDENT
+  STAFF
+  EXTERNAL_GUEST
+  ADMIN
+}
+
+enum VenueState {
+  OPEN
+  EXAM_HALL
+  TOURNAMENT
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum TaskType {
+  PREP
+  CLEAN_UP
+  MAINTENANCE_INSPECTION
+  EMERGENCY_SOS
+}
+
+// 1. FACILITIES DATA TABLE (With Arabic, Venue States, Peak Pricing & Maintenance Tracking)
+model Facility {
+  id                Int        @id @default(autoincrement())
+  name              String
+  nameAr            String?
+  category          String
+  campus            Campus
+  venueState        VenueState @default(OPEN)
+  rules             String?    @db.Text
+  rulesAr           String?    @db.Text
+  announcement      String?    @db.Text
+  announcementAr    String?    @db.Text
+  studentPrice      Decimal    @db.Decimal(10, 2)
+  staffPrice        Decimal    @db.Decimal(10, 2)
+  guestPrice        Decimal    @db.Decimal(10, 2)
+  peakSurcharge     Decimal    @default(50.00) @db.Decimal(10, 2)
+  hoursPlayed       Float      @default(0)
+  maintenanceLimit  Float      @default(50)
+  isActive          Boolean    @default(true)
+  createdAt         DateTime   @default(now())
+
+  schedules         Schedule[]
+  bookings          Booking[]
+  staffTasks        StaffTask[]
+
+  @@map("facilities_data")
+}
+
+// 2. USERS TABLE (With University Credit, Cancellation Penalties & Re-engagement Tracking)
+model User {
+  id               Int       @id @default(autoincrement())
+  fullName         String
+  email            String    @unique
+  passwordHash     String
+  universityId     String?   @unique
+  faculty          String?
+  phone            String?
+  nationalId       String?
+  campus           Campus    @default(GIU)
+  role             Role      @default(STUDENT)
+  universityCredit Decimal   @default(500.00) @db.Decimal(10, 2)
+  penaltyFee       Decimal   @default(0.00) @db.Decimal(10, 2)
+  bannedUntil      DateTime?
+  discountCode     String?
+  preferredLang    String    @default("en")
+  lastBookingAt    DateTime?
+  createdAt        DateTime  @default(now())
+
+  bookings         Booking[]
+  waitlists        Waitlist[]
+
+  @@map("users_table")
+}
+
+// 3. SCHEDULES TABLE (With Tournament/Event Block Reason)
+model Schedule {
+  id          Int       @id @default(autoincrement())
+  facilityId  Int
+  date        DateTime  @db.Date
+  startTime   String    // e.g., "14:00"
+  endTime     String    // e.g., "15:30"
+  durationHrs Float     @default(1.5)
+  isAvailable Boolean   @default(true)
+  blockReason String?   // e.g., "TOURNAMENT", "EXAM_HALL"
+
+  facility    Facility   @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  bookings    Booking[]
+  waitlists   Waitlist[]
+
+  @@unique([facilityId, date, startTime])
+  @@map("schedules_table")
+}
+
+// 4. BOOKINGS TABLE
+model Booking {
+  id          Int           @id @default(autoincrement())
+  userId      Int
+  facilityId  Int
+  scheduleId  Int
+  status      BookingStatus @default(PENDING_PAYMENT)
+  lockedUntil DateTime?     // 5-minute TTL hold timestamp
+  qrCodeHash  String?       @unique @db.VarChar(255)
+  checkedInAt DateTime?
+  createdAt   DateTime      @default(now())
+
+  user        User          @relation(fields: [userId], references: [id])
+  facility    Facility      @relation(fields: [facilityId], references: [id])
+  schedule    Schedule      @relation(fields: [scheduleId], references: [id])
+  transaction Transaction?
+  staffTasks  StaffTask[]
+
+  @@map("bookings_table")
+}
+
+// 5. TRANSACTIONS TABLE (With Dual Gateway & 20% Maintenance Revenue Split)
+model Transaction {
+  id                 Int           @id @default(autoincrement())
+  bookingId          Int           @unique
+  amount             Decimal       @db.Decimal(10, 2)
+  maintenanceFundCut Decimal       @default(0.00) @db.Decimal(10, 2)
+  netFacilityRevenue Decimal       @default(0.00) @db.Decimal(10, 2)
+  paymentMethod      String        // "UNIVERSITY_CREDIT", "PAYMOB", "STRIPE"
+  paymentStatus      PaymentStatus @default(PENDING)
+  transactionRef     String?       @unique
+  createdAt          DateTime      @default(now())
+
+  booking            Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("transactions_table")
+}
+
+// 6. OPERATIONS & STAFF TASKS TABLE (Prep, Clean-up, Maintenance Lockout & Emergency SOS)
+model StaffTask {
+  id          Int      @id @default(autoincrement())
+  facilityId  Int
+  bookingId   Int?
+  taskType    TaskType
+  description String   @db.Text
+  isResolved  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  facility    Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  booking     Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@map("staff_tasks_table")
+}
+
+// 7. AVAILABILITY ALERTS / WAITLIST TABLE
+model Waitlist {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  scheduleId Int
+  notified   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@map("waitlist_table")
+}
