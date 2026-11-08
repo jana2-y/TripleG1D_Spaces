@@ -12,13 +12,17 @@ const TripleG1D_API = (() => {
   // 1. BACKEND SERVER URL (Change only here if port or domain changes)
   const BASE_URL = 'http://localhost:5000/api';
 
+  // Keep track of the most recent 5-minute held booking so checkout() can
+  // seamlessly finalize it even when only { facilityId, scheduleId, ... } is passed.
+  let lastHeldBooking = null;
+
   // 2. VALUE TRANSLATORS (Maps Frontend dropdown values -> Backend Enums)
   const translateCampus = (val) => {
     if (!val) return 'GIU';
     const v = String(val).toUpperCase().trim();
+    if (v.includes('BERLIN') || v.includes('GERMANY')) return 'BERLIN';
     if (v.includes('GIU') || v.includes('INTERNATIONAL')) return 'GIU';
     if (v.includes('GUC') || v.includes('CAIRO')) return 'GUC';
-    if (v.includes('BERLIN') || v.includes('GERMANY')) return 'BERLIN';
     return v;
   };
 
@@ -38,7 +42,7 @@ const TripleG1D_API = (() => {
     if (v.includes('WALLET') || v.includes('UNIVERSITY') || v.includes('CREDIT_BALANCE')) {
       return 'UNIVERSITY_CREDIT';
     }
-    if (v.includes('INSTAPAY')) return 'INSTAPAY';
+    if (v.includes('INSTAPAY') || v === 'INSTA') return 'INSTAPAY';
     if (v.includes('STRIPE')) return 'STRIPE';
     if (v.includes('TELDA') || v.includes('CARD') || v.includes('PAYMOB')) return 'PAYMOB_CARD';
     return v;
@@ -56,18 +60,29 @@ const TripleG1D_API = (() => {
     }
 
     const response = await fetch(`${BASE_URL}${endpoint}`, config);
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(data.error || data.message || `API Error (${response.status})`);
+      const err = new Error(data.error || data.message || `API Error (${response.status})`);
+      err.status = response.status;
+      err.data = data;
+      throw err;
     }
     return data;
   }
 
   // 4. SESSION HELPERS (Saves & reads logged-in user in browser localStorage)
+  function getToken() {
+    return localStorage.getItem('tripleg1d_token');
+  }
+
   function getCurrentUser() {
-    const raw = localStorage.getItem('tripleg1d_user');
-    return raw ? JSON.parse(raw) : null;
+    try {
+      const raw = localStorage.getItem('tripleg1d_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
   }
 
   function saveSession(token, user) {
@@ -78,6 +93,7 @@ const TripleG1D_API = (() => {
   function logout() {
     localStorage.removeItem('tripleg1d_token');
     localStorage.removeItem('tripleg1d_user');
+    lastHeldBooking = null;
   }
 
   // ==========================================================================
@@ -85,7 +101,9 @@ const TripleG1D_API = (() => {
   // ==========================================================================
   return {
     BASE_URL,
+    getToken,
     getCurrentUser,
+    saveSession,
     logout,
 
     // --- MODULE 2: AUTHENTICATION ---
@@ -102,11 +120,17 @@ const TripleG1D_API = (() => {
         phone: formData.phone || formData.mobile || formData.phoneNumber || null,
         nationalId: formData.nationalId || formData.passport || formData.idNumber || null,
       };
-      return await request('/auth/register', 'POST', payload);
+      const res = await request('/auth/register', 'POST', payload);
+      if (res.token && res.user) {
+        saveSession(res.token, res.user);
+      }
+      return res;
     },
 
-    async login(email, password) {
-      const res = await request('/auth/login', 'POST', { email, password });
+    async login(emailOrObj, password) {
+      const email = typeof emailOrObj === 'object' ? emailOrObj.email : emailOrObj;
+      const pass = typeof emailOrObj === 'object' ? emailOrObj.password : password;
+      const res = await request('/auth/login', 'POST', { email, password: pass });
       saveSession(res.token, res.user);
       return res;
     },
@@ -130,7 +154,13 @@ const TripleG1D_API = (() => {
     // --- MODULE 3: SCHEDULES, TOURNAMENTS & WAITLIST ---
     async getSchedules(facilityId, dateStr) {
       const query = dateStr ? `?date=${dateStr}` : '';
-      return await request(`/schedules/${facilityId}${query}`, 'GET');
+      const res = await request(`/schedules/${facilityId}${query}`, 'GET');
+      const list = Array.isArray(res) ? res : (res?.schedules || res?.data || []);
+      return {
+        ...res,
+        schedules: list,
+        data: list,
+      };
     },
 
     async joinWaitlist(scheduleId, userId = null) {
@@ -153,25 +183,73 @@ const TripleG1D_API = (() => {
     // --- MODULE 4: 5-MIN SLOT HOLD, CHECKOUT, HISTORY & CANCEL ---
     async holdSlot(facilityId, scheduleId, userId = null) {
       const user = getCurrentUser();
-      return await request('/bookings/hold', 'POST', {
-        userId: Number(userId || user?.id),
-        facilityId: Number(facilityId),
-        scheduleId: Number(scheduleId),
+      const isObj = typeof facilityId === 'object' && facilityId !== null;
+      const fid = Number(isObj ? (facilityId.facilityId || facilityId.courtId) : facilityId);
+      const sid = Number(isObj ? (facilityId.scheduleId || facilityId.slotId) : scheduleId);
+      const uid = Number((isObj ? facilityId.userId : userId) || user?.id);
+
+      const res = await request('/bookings/hold', 'POST', {
+        userId: uid,
+        facilityId: fid,
+        scheduleId: sid,
       });
+
+      if (res?.data?.id) {
+        lastHeldBooking = {
+          bookingId: Number(res.data.id),
+          facilityId: fid,
+          scheduleId: sid,
+        };
+      }
+      return res;
     },
 
-    async checkout(bookingData) {
+    async checkout(bookingData = {}) {
       const user = getCurrentUser();
       const uid = Number(bookingData.userId || user?.id);
       const role = user?.role || 'STUDENT';
+      const fid = Number(bookingData.facilityId || bookingData.courtId || lastHeldBooking?.facilityId);
+      const sid = Number(bookingData.scheduleId || bookingData.slotId || lastHeldBooking?.scheduleId);
+      const bid = bookingData.bookingId
+        ? Number(bookingData.bookingId)
+        : lastHeldBooking && lastHeldBooking.scheduleId === sid
+          ? Number(lastHeldBooking.bookingId)
+          : undefined;
+
+      const paymentMethod = translatePaymentMethod(
+        bookingData.paymentMethod || bookingData.paymentGateway || bookingData.payment,
+        role
+      );
+      const paymentGateway = paymentMethod === 'PAYMOB_CARD' ? 'PAYMOB' : paymentMethod;
+
       const payload = {
         userId: uid,
-        facilityId: Number(bookingData.facilityId || bookingData.courtId),
-        scheduleId: Number(bookingData.scheduleId || bookingData.slotId),
-        paymentMethod: translatePaymentMethod(bookingData.paymentMethod || bookingData.payment, role),
+        facilityId: fid,
+        scheduleId: sid,
+        ...(bid ? { bookingId: bid } : {}),
+        paymentMethod,
+        paymentGateway,
         discountCode: bookingData.discountCode || bookingData.promoCode || null,
       };
-      return await request('/bookings/checkout', 'POST', payload);
+
+      const res = await request('/bookings/checkout', 'POST', payload);
+      lastHeldBooking = null;
+
+      // Sync updated wallet balance in localStorage if University Credit was used
+      const breakdown = res?.data?.pricingBreakdown;
+      if (user && breakdown && breakdown.gatewayUsed === 'UNIVERSITY_CREDIT') {
+        const deducted = Number(breakdown.totalAmount || 0);
+        const currentCredit = Number(user.universityCredit || 0);
+        const updatedUser = {
+          ...user,
+          universityCredit: Math.max(0, Number((currentCredit - deducted).toFixed(2))),
+          penaltyFee: 0,
+          discountCode: null,
+        };
+        saveSession(null, updatedUser);
+      }
+
+      return res;
     },
 
     async getMyBookings(userId = null) {
@@ -181,12 +259,20 @@ const TripleG1D_API = (() => {
     },
 
     async cancelBooking(bookingId) {
-      return await request(`/bookings/${bookingId}/cancel`, 'DELETE');
+      const id = typeof bookingId === 'object' && bookingId !== null ? bookingId.id : bookingId;
+      return await request(`/bookings/${id}/cancel`, 'DELETE');
     },
 
     // --- MODULE 5: QR CODE TICKET, CHECK-IN, SOS & ANALYTICS ---
     async getTicketQR(bookingId) {
-      return await request(`/bookings/ticket/${bookingId}`, 'GET');
+      const id = typeof bookingId === 'object' && bookingId !== null ? bookingId.id : bookingId;
+      const res = await request(`/bookings/ticket/${id}`, 'GET');
+      const qrCodeImage = res.qrCodeImage || res.qrCode || null;
+      return {
+        ...res,
+        qrCode: qrCodeImage,
+        qrCodeImage,
+      };
     },
 
     async checkInQR(bookingId, qrPayload) {
@@ -200,6 +286,7 @@ const TripleG1D_API = (() => {
       return await request('/operations/sos', 'POST', {
         facilityId: Number(facilityId),
         bookingId: bookingId ? Number(bookingId) : null,
+        description: issueDescription || 'Emergency assistance requested on court',
         issueDescription: issueDescription || 'Emergency assistance requested on court',
       });
     },
@@ -211,4 +298,6 @@ const TripleG1D_API = (() => {
 })();
 
 // Expose globally for HTML <script> tags
-window.TripleG1D_API = TripleG1D_API;
+if (typeof window !== 'undefined') {
+  window.TripleG1D_API = TripleG1D_API;
+}

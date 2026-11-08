@@ -1,0 +1,217 @@
+.upcoming {
+    margin-top: 0;
+}
+
+.upcoming__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: .75rem;
+}
+
+.section-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -.02em;
+}
+
+.pass-pill {
+    padding: .25rem .75rem;
+    border-radius: 999px;
+    background: var(--rose);
+    color: var(--maroon);
+    font-size: .75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+/* ----- swipeable track ----- */
+.upcoming__track {
+    display: flex;
+    gap: var(--gap);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: .4rem;
+}
+
+.upcoming__track::-webkit-scrollbar {
+    display: none;
+}
+
+.booking-card {
+    flex: 0 0 calc((100% - 2 * var(--gap)) / 3);
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1.1rem;
+    overflow: hidden;
+    box-shadow: 0 4px 14px rgba(122, 17, 40, .05);
+}
+
+.booking-card__top {
+    padding: 1rem 1.1rem .9rem;
+    flex: 1;
+}
+
+.booking-card__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: .6rem;
+    margin-bottom: .6rem;
+}
+
+.booking-card__date {
+    font-size: .95rem;
+    font-weight: 500;
+}
+
+.booking-card__venue {
+    font-size: .75rem;
+    color: var(--muted);
+    margin-top: .1rem;
+}
+
+.booking-card__title {
+    font-size: 1.2rem;
+    font-weight: 600;
+    letter-spacing: -.02em;
+    margin-top: .35rem;
+}
+
+.time-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    flex-shrink: 0;
+    padding: .3rem .65rem;
+    border-radius: 999px;
+    background: var(--rose);
+    font-size: .8rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.time-pill svg {
+    color: var(--maroon);
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .15rem .45rem;
+    border-radius: .35rem;
+    background: var(--rose);
+    color: var(--maroon);
+    font-size: .65rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+}
+
+.chip__dot {
+    width: .35rem;
+    height: .35rem;
+    border-radius: 50%;
+    background: var(--maroon);
+}
+
+.booking-card__actions {
+    display: grid;
+    gap: .5rem;
+    padding: .8rem 1.1rem 1rem;
+    background: #f9f4ee;
+    border-top: 1px solid var(--border);
+}
+
+.booking-card__split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .5rem;
+}
+
+.booking-card__split .btn {
+    padding-inline: .4rem;
+    font-size: .8rem;
+}
+
+.upcoming__empty {
+    display: grid;
+    justify-items: center;
+    gap: .8rem;
+    padding: 2rem 1rem;
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: 1.1rem;
+    color: var(--muted);
+    text-align: center;
+}
+
+/* tablet: 2 per view */
+@media (max-width: 1000px) {
+    .booking-card {
+        flex-basis: calc((100% - var(--gap)) / 2);
+    }
+}
+
+/* mobile: 1 card + a peek of the next one so it's obvious you can swipe */
+@media (max-width: 640px) {
+    .booking-card {
+        flex-basis: 86%;
+    }
+
+    .upcoming__head {
+        flex-wrap: wrap;
+    }
+}
+
+/* ----- carousel arrows ----- */
+.upcoming__viewport {
+    position: relative;
+}
+
+.carousel-btn {
+    position: absolute;
+    top: calc(50% - .2rem);
+    transform: translateY(-50%);
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--maroon);
+    box-shadow: 0 4px 14px rgba(122, 17, 40, .22);
+    transition: background .15s, color .15s;
+}
+
+.carousel-btn:hover {
+    background: var(--maroon);
+    color: #fff;
+}
+
+.carousel-btn--left {
+    left: -1.25rem;
+}
+
+.carousel-btn--right {
+    right: -1.25rem;
+}
+
+/* on small screens there is no side margin, so sit the arrows inside the track */
+@media (max-width: 900px) {
+    .carousel-btn--left {
+        left: .4rem;
+    }
+
+    .carousel-btn--right {
+        right: .4rem;
+    }
+}

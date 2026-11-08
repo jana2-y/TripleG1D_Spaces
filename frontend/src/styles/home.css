@@ -1,0 +1,16 @@
+.home {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* One place controls the vertical rhythm: hero, bookings and hub get equal gaps,
+   and any spare screen height is shared evenly between them (no big hole above the footer). */
+.home__main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    gap: 1rem;
+    padding-block: 1rem;
+}

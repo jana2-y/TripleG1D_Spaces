@@ -1,125 +1,172 @@
 const prisma = require('../config/db');
 
-// GET /api/schedules/:facilityId?date=2026-06-01
-const getFacilitySchedules = async (req, res) => {
+// 1. Get schedules for a facility & date (Auto-generates slots if none exist for that date!)
+exports.getFacilitySchedules = async (req, res, next) => {
   try {
-    const { facilityId } = req.params;
-    const { date } = req.query;
-
-    if (!date) {
-      return res.status(400).json({
-        message: 'Date query parameter is required (YYYY-MM-DD)',
-        messageAr: 'يرجى تحديد التاريخ (YYYY-MM-DD)',
-      });
+    const facilityId = parseInt(req.params.facilityId, 10);
+    if (isNaN(facilityId)) {
+      return res.status(400).json({ error: 'Invalid facilityId' });
     }
 
-    const schedules = await prisma.schedule.findMany({
+    const { date } = req.query;
+
+    // Normalize target date to YYYY-MM-DD UTC midnight
+    let targetDateObj;
+    if (date) {
+      const cleanDateStr = String(date).split('T')[0];
+      targetDateObj = new Date(`${cleanDateStr}T00:00:00.000Z`);
+    } else {
+      const todayStr = new Date().toISOString().split('T')[0];
+      targetDateObj = new Date(`${todayStr}T00:00:00.000Z`);
+    }
+
+    // Create a 24-hour range around that date to avoid any timezone mismatch
+    const startOfDay = new Date(targetDateObj);
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDateObj);
+    endOfDay.setUTCHours(23, 59, 59, 999);
+
+    let schedules = await prisma.schedule.findMany({
       where: {
-        facilityId: parseInt(facilityId),
-        date: new Date(date),
+        facilityId,
+        date: {
+          gte: startOfDay,
+          lte: endOfDay,
+        },
       },
       orderBy: { startTime: 'asc' },
     });
 
+    // If no slots exist yet for this date, automatically generate the 6 standard campus slots!
+    if (schedules.length === 0) {
+      const defaultSlots = [
+        ['10:00', '11:30'],
+        ['12:00', '13:30'],
+        ['14:00', '15:30'],
+        ['16:00', '17:30'],
+        ['18:00', '19:30'],
+        ['20:00', '21:30'],
+      ];
+
+      for (const [startTime, endTime] of defaultSlots) {
+        try {
+          await prisma.schedule.create({
+            data: {
+              facilityId,
+              date: startOfDay,
+              startTime,
+              endTime,
+              durationHrs: 1.5,
+              isAvailable: true,
+            },
+          });
+        } catch (err) {
+          // Ignore duplicate key if concurrent request created it
+        }
+      }
+
+      schedules = await prisma.schedule.findMany({
+        where: {
+          facilityId,
+          date: {
+            gte: startOfDay,
+            lte: endOfDay,
+          },
+        },
+        orderBy: { startTime: 'asc' },
+      });
+    }
+
     res.status(200).json({
-      message: 'Schedules fetched successfully',
-      messageAr: 'تم جلب المواعيد بنجاح',
-      count: schedules.length,
-      data: schedules,
+      facilityId,
+      date: startOfDay.toISOString().split('T')[0],
+      totalSlots: schedules.length,
+      schedules,
     });
   } catch (error) {
-    res.status(500).json({ message: 'Error fetching schedules', error: error.message });
+    next(error);
   }
 };
 
-// POST /api/schedules/admin/add
-const addScheduleSlot = async (req, res) => {
+// 2. Admin: Add a custom schedule slot
+exports.addScheduleSlot = async (req, res, next) => {
   try {
     const { facilityId, date, startTime, endTime, durationHrs } = req.body;
+    const cleanDateStr = String(date).split('T')[0];
 
-    const schedule = await prisma.schedule.create({
+    const slot = await prisma.schedule.create({
       data: {
-        facilityId: parseInt(facilityId),
-        date: new Date(date),
+        facilityId: Number(facilityId),
+        date: new Date(`${cleanDateStr}T00:00:00.000Z`),
         startTime,
         endTime,
-        durationHrs: durationHrs ? parseFloat(durationHrs) : 1.5,
+        durationHrs: Number(durationHrs || 1.5),
         isAvailable: true,
       },
     });
 
-    res.status(201).json({
-      message: 'Time slot created successfully',
-      messageAr: 'تم إنشاء الموعد بنجاح',
-      schedule,
-    });
+    res.status(201).json({ message: 'Schedule slot created', slot });
   } catch (error) {
-    res.status(500).json({ message: 'Error creating schedule slot', error: error.message });
+    next(error);
   }
 };
 
-// POST /api/schedules/admin/tournament-block (Admin Tournament Blocks across multiple slots/dates)
-const blockSchedulesForTournament = async (req, res) => {
+// 3. Admin: Block schedules across a date range for a tournament
+exports.blockSchedulesForTournament = async (req, res, next) => {
   try {
-    const { facilityId, startDate, endDate, reason = 'UNIVERSITY_TOURNAMENT' } = req.body;
+    const { facilityId, startDate, endDate, blockReason } = req.body;
+    const facId = Number(facilityId);
 
-    // 1. Set facility state to TOURNAMENT
+    const start = new Date(`${String(startDate).split('T')[0]}T00:00:00.000Z`);
+    const end = new Date(`${String(endDate).split('T')[0]}T23:59:59.999Z`);
+
     await prisma.facility.update({
-      where: { id: parseInt(facilityId) },
-      data: { venueState: 'TOURNAMENT' },
+      where: { id: facId },
+      data: {
+        venueState: 'TOURNAMENT',
+        announcement: blockReason || 'Blocked for University Tournament',
+      },
     });
 
-    // 2. Lock all schedule slots in that date range
-    const blocked = await prisma.schedule.updateMany({
+    const updated = await prisma.schedule.updateMany({
       where: {
-        facilityId: parseInt(facilityId),
-        date: {
-          gte: new Date(startDate),
-          lte: new Date(endDate),
-        },
+        facilityId: facId,
+        date: { gte: start, lte: end },
       },
       data: {
         isAvailable: false,
-        blockReason: reason,
+        blockReason: blockReason || 'Tournament Block',
       },
     });
 
     res.status(200).json({
-      message: `Tournament block applied. ${blocked.count} slots locked.`,
-      messageAr: `تم إغلاق الملعب للبطولة. تم قفل ${blocked.count} موعد.`,
-      blockedCount: blocked.count,
+      message: 'Facility switched to TOURNAMENT mode and schedules locked.',
+      slotsBlocked: updated.count,
     });
   } catch (error) {
-    res.status(500).json({ message: 'Error applying tournament block', error: error.message });
+    next(error);
   }
 };
 
-// POST /api/schedules/waitlist (Subscribe to Availability Alerts when a booked court opens up)
-const joinWaitlist = async (req, res) => {
+// 4. Join Waitlist for an unavailable slot
+exports.joinWaitlist = async (req, res, next) => {
   try {
-    const userId = req.user.id;
-    const { scheduleId } = req.body;
+    const userId = Number(req.body.userId || req.user?.id);
+    const scheduleId = Number(req.body.scheduleId);
 
     const entry = await prisma.waitlist.create({
       data: {
         userId,
-        scheduleId: parseInt(scheduleId),
+        scheduleId,
+        notified: false,
       },
     });
 
     res.status(201).json({
-      message: 'Added to waitlist! You will be notified immediately if this slot becomes available.',
-      messageAr: 'تمت إضافتك لقائمة الانتظار! سيتم إشعارك فوراً في حال توفر هذا الموعد.',
-      data: entry,
+      message: 'Added to waitlist. You will be notified immediately if this slot is cancelled.',
+      waitlistEntry: entry,
     });
   } catch (error) {
-    res.status(500).json({ message: 'Failed to join waitlist', error: error.message });
+    next(error);
   }
-};
-
-module.exports = {
-  getFacilitySchedules,
-  addScheduleSlot,
-  blockSchedulesForTournament,
-  joinWaitlist,
 };

@@ -1,8 +1,10 @@
 require('dotenv').config();
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'fallback-secret';
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const jwt = require('jsonwebtoken');
 
 const {
   requestAuditLogger,
@@ -25,6 +27,21 @@ app.use(cors());
 app.use(express.json());
 app.use(requestAuditLogger);
 app.use(securityAndRateLimiter);
+app.use((req, _res, next) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    try {
+      req.user = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+    } catch {
+      // fall through to body/query userId if token cannot be decoded
+    }
+  }
+  if (!req.user) {
+    const uid = req.body?.userId || req.query?.userId;
+    if (uid) req.user = { id: Number(uid) };
+  }
+  next();
+});
 
 // Serve the middle apiBridge.js file to the frontend
 app.get('/apiBridge.js', (req, res) => {
