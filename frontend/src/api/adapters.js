@@ -1,0 +1,70 @@
+// Converts backend rows into the shapes your components already use,
+// so the components don't need to change.
+
+const CAMPUS_LABELS = { GIU: 'GIU', GUC: 'GUC', BERLIN: 'GIU Berlin' };
+export const campusLabel = (campus) => CAMPUS_LABELS[campus] ?? campus;
+
+const PAYMENT_LABELS = {
+    UNIVERSITY_CREDIT: 'University Credit',
+    PAYMOB: 'Card (Paymob)',
+    PAYMOB_CARD: 'Card (Paymob)',
+    STRIPE: 'Card (Stripe)',
+    INSTAPAY: 'InstaPay',
+};
+
+// "2026-11-06T00:00:00.000Z" + "14:00"  ->  ISO string of that local date & time
+const at = (date, time) => new Date(`${String(date).slice(0, 10)}T${time}:00`).toISOString();
+
+export function toBooking(b) {
+    const { schedule, facility, transaction } = b;
+    return {
+        id: b.id,
+        // the UI only knows 'confirmed' | 'cancelled'; "finished" is worked out from endsAt
+        status: ['CANCELLED', 'EXPIRED'].includes(b.status) ? 'cancelled' : 'confirmed',
+        rawStatus: b.status,
+        startsAt: at(schedule.date, schedule.startTime),
+        endsAt: at(schedule.date, schedule.endTime),
+        title: facility.name,
+        venue: facility.name,
+        place: campusLabel(facility.campus),
+        category: String(facility.category).toUpperCase(),
+        description: facility.rules ?? undefined,
+        price: transaction ? Number(transaction.amount) : null,
+        paymentMethod: transaction ? (PAYMENT_LABELS[transaction.paymentMethod] ?? transaction.paymentMethod) : null,
+        facilityId: b.facilityId,
+        scheduleId: b.scheduleId,
+        qrCodeHash: b.qrCodeHash ?? null,
+    };
+}
+
+export function toFacility(f) {
+    return {
+        id: f.id,                                   // integer, this is what the backend expects
+        label: f.name,
+        where: campusLabel(f.campus),
+        university: campusLabel(f.campus),
+        campus: f.campus,
+        category: f.category,
+        venueState: f.venueState,
+        isOpen: f.venueState === 'OPEN',
+        rules: f.rules,
+        announcement: f.announcement,
+        studentPrice: Number(f.studentPrice),
+        staffPrice: Number(f.staffPrice),
+        guestPrice: Number(f.guestPrice),
+        peakSurcharge: Number(f.peakSurcharge),
+    };
+}
+
+export function toUser(u) {
+    if (!u) return null;
+    const fullName = u.fullName || u.name || 'Member';
+    return {
+        ...u,
+        fullName,
+        name: fullName.split(' ')[0],               // "Hello Jana"
+        universityCredit: Number(u.universityCredit ?? 0),
+        enrolledPrograms: u.enrolledPrograms ?? 0,
+        hasUnreadNotifications: Boolean(u.hasUnreadNotifications),
+    };
+}
