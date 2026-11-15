@@ -22,7 +22,11 @@ export default function Login() {
             const user = res?.user ?? getStoredUser();
             const target = user?.role === 'COACH'
                 ? '/coach/home'
-                : (location.state?.from?.pathname ?? '/home');
+                : user?.role === 'ADMIN'
+                    ? '/admin/home'
+                    : user?.role === 'FACILITY_STAFF'
+                        ? '/facility/home'
+                        : (location.state?.from?.pathname ?? '/home');
             navigate(target, { replace: true });
         } catch (err) {
             setError(err.message);

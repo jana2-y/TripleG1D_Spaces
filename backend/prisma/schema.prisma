@@ -16,8 +16,10 @@ enum Campus {
 enum Role {
   STUDENT
   STAFF
+  COACH
   EXTERNAL_GUEST
   ADMIN
+  FACILITY_STAFF
 }
 
 enum VenueState {
@@ -96,11 +98,16 @@ model User {
   bannedUntil      DateTime?
   discountCode     String?
   preferredLang    String    @default("en")
+  bonusPoints      Int       @default(0)
   lastBookingAt    DateTime?
   createdAt        DateTime  @default(now())
 
-  bookings         Booking[]
-  waitlists        Waitlist[]
+  bookings           Booking[]
+  waitlists          Waitlist[]
+  coachedPrograms    TrainingProgram[]   @relation("CoachPrograms")
+  programEnrollments ProgramEnrollment[]
+  eventRegistrations EventRegistration[]
+  rewardRedemptions  RewardRedemption[]
 
   @@map("users_table")
 }
@@ -190,4 +197,128 @@ model Waitlist {
   schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
   @@map("waitlist_table")
+}
+
+// 8. TRAINING PROGRAMS TABLE (Coach-Created Programs & Clinics)
+model TrainingProgram {
+  id            Int                 @id @default(autoincrement())
+  coachId       Int?
+  coachName     String?
+  title         String
+  description   String              @db.Text
+  image         String?             @db.LongText
+  category      String
+  categoryLabel String
+  sessions      Int                 @default(8)
+  capacity      Int                 @default(20)
+  startDate     String
+  endDate       String
+  daysPerWeek   Int                 @default(2)
+  daysJson      String              @db.Text
+  startTime     String
+  endTime       String
+  university    String              @default("GIU")
+  where         String              @default("COURT")
+  whereLabel    String              @default("Court")
+  floor         String?
+  room          String?
+  cost          Decimal             @default(0.00) @db.Decimal(10, 2)
+  isActive      Boolean             @default(true)
+  createdAt     DateTime            @default(now())
+
+  coach         User?               @relation("CoachPrograms", fields: [coachId], references: [id], onDelete: SetNull)
+  enrollments   ProgramEnrollment[]
+
+  @@map("training_programs_table")
+}
+
+// 9. PROGRAM ENROLLMENTS TABLE (Student/Member Roster & Passes)
+model ProgramEnrollment {
+  id            Int             @id @default(autoincrement())
+  userId        Int
+  programId     Int
+  status        String          @default("ACTIVE")
+  paymentMethod String          @default("UNIVERSITY_CREDIT")
+  amountPaid    Decimal         @default(0.00) @db.Decimal(10, 2)
+  enrolledAt    DateTime        @default(now())
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  program       TrainingProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, programId])
+  @@map("program_enrollments_table")
+}
+
+// 10. CAMPUS EVENTS TABLE (Tournaments, Showcases, Workshops & Matchdays)
+model CampusEvent {
+  id            Int                 @id @default(autoincrement())
+  title         String
+  description   String              @db.Text
+  category      String              @default("TOURNAMENT")
+  categoryLabel String              @default("Tournament")
+  campus        Campus              @default(GIU)
+  venue         String
+  date          String
+  startTime     String
+  endTime       String
+  capacity      Int                 @default(64)
+  entryFee      Decimal             @default(0.00) @db.Decimal(10, 2)
+  prizePool     String?
+  image         String?             @db.LongText
+  organizer     String              @default("GIU Athletics Office")
+  status        String              @default("OPEN")
+  createdAt     DateTime            @default(now())
+
+  registrations EventRegistration[]
+
+  @@map("campus_events_table")
+}
+
+// 11. EVENT REGISTRATIONS TABLE
+model EventRegistration {
+  id        Int         @id @default(autoincrement())
+  userId    Int
+  eventId   Int
+  teamName  String?
+  status    String      @default("REGISTERED")
+  createdAt DateTime    @default(now())
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     CampusEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+  @@map("event_registrations_table")
+}
+
+// 12. REWARD ITEMS CATALOG TABLE
+model RewardItem {
+  id           Int                @id @default(autoincrement())
+  title        String
+  description  String             @db.Text
+  pointsCost   Int
+  rewardType   String             @default("DISCOUNT_CODE")
+  rewardValue  String?
+  tierRequired String             @default("bronze")
+  stock        Int                @default(100)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+
+  redemptions  RewardRedemption[]
+
+  @@map("reward_items_table")
+}
+
+// 13. REWARD REDEMPTIONS TABLE
+model RewardRedemption {
+  id           Int        @id @default(autoincrement())
+  userId       Int
+  rewardItemId Int
+  pointsSpent  Int
+  codeIssued   String?
+  redeemedAt   DateTime   @default(now())
+
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rewardItem   RewardItem @relation(fields: [rewardItemId], references: [id], onDelete: Cascade)
+
+  @@map("reward_redemptions_table")
 }

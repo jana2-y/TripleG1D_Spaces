@@ -29,7 +29,9 @@ function ProgramCard({ p }) {
                     <li><CalendarDays size={15} /> {fmtDate(p.startDate)} - {fmtDate(p.endDate)}</li>
                     <li><Clock size={15} /> {p.days.join(', ')} · {p.startTime} - {p.endTime}</li>
                     <li><MapPin size={15} /> {where}</li>
-                    <li><Users size={15} /> {p.capacity} students · {p.sessions} sessions</li>
+                    {/* <li><Users size={15} /> {p.capacity} students · {p.sessions} sessions</li> */}
+                    <li><Users size={15} /> {p.enrolledCount != null ? `${p.enrolledCount}/${p.capacity}` : p.capacity} students · {p.sessions} sessions
+                    </li>
                 </ul>
                 <p className="program-card__price">{Number(p.cost).toFixed(2)} EGP</p>
             </div>

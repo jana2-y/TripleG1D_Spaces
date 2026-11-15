@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Hash, MapPin, Phone, GraduationCap, LogOut, Wallet, Gift, TriangleAlert } from 'lucide-react';
+import { Mail, Hash, MapPin, Phone, GraduationCap, LogOut, Wallet, Gift, TriangleAlert, Settings, ShieldCheck, Wrench } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
@@ -14,7 +14,14 @@ import { campusLabel } from '../../api/adapters';
 import { summarize } from '../../utils/accountState';
 import '../../styles/account.css';
 
-const ROLE_LABELS = { STUDENT: 'Student', STAFF: 'Staff', EXTERNAL_GUEST: 'External guest', ADMIN: 'Admin' };
+const ROLE_LABELS = {
+    STUDENT: 'Student',
+    STAFF: 'Staff',
+    COACH: 'Coach',
+    EXTERNAL_GUEST: 'External guest',
+    ADMIN: 'Admin',
+    FACILITY_STAFF: 'Facility Staff',
+};
 
 const initials = (name = '') =>
     name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';
@@ -108,6 +115,22 @@ export default function Profile() {
                                         <Hash size={20} strokeWidth={1.8} />
                                         <span><strong>Bookings history</strong><small>Active, finished and cancelled</small></span>
                                     </Link>
+                                    <Link to="/settings" className="acct-link">
+                                        <Settings size={20} strokeWidth={1.8} />
+                                        <span><strong>Settings</strong><small>Edit profile, campus &amp; password</small></span>
+                                    </Link>
+                                    {user.role === 'ADMIN' && (
+                                        <Link to="/admin/home" className="acct-link">
+                                            <ShieldCheck size={20} strokeWidth={1.8} />
+                                            <span><strong>Admin Console</strong><small>Analytics, venues &amp; rewards</small></span>
+                                        </Link>
+                                    )}
+                                    {(user.role === 'STAFF' || user.role === 'FACILITY_STAFF' || user.role === 'ADMIN') && (
+                                        <Link to="/facility/home" className="acct-link">
+                                            <Wrench size={20} strokeWidth={1.8} />
+                                            <span><strong>Facility Operations</strong><small>Tasks, check-in &amp; venue state</small></span>
+                                        </Link>
+                                    )}
                                 </div>
                             </section>
                         </div>

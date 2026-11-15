@@ -14,12 +14,15 @@ const {
 } = require('./src/middleware/authMiddleware');
 const { initCronJobs } = require('./src/config/cronJobs');
 
-// Controllers (5 Core Backend Modules)
+// Controllers (Core Backend Modules)
 const publicController = require('./src/controllers/publicController');
 const authController = require('./src/controllers/authController');
 const scheduleController = require('./src/controllers/scheduleController');
 const bookingController = require('./src/controllers/bookingController');
 const qrController = require('./src/controllers/qrController');
+const programController = require('./src/controllers/programController');
+const eventController = require('./src/controllers/eventController');
+const rewardController = require('./src/controllers/rewardController');
 
 const app = express();
 
@@ -59,15 +62,19 @@ if (fs.existsSync(frontendPath)) {
 // MODULE 1: PUBLIC CONTENT & DYNAMIC VENUE STATES
 // ============================================================================
 app.get('/api/public/facilities', publicController.getPublicFacilities);
+app.post('/api/public/facilities', publicController.createFacility);
 app.patch('/api/public/facilities/:id/state', publicController.updateVenueState);
 app.post('/api/public/seed', publicController.seedInitialFacilities);
 
 // ============================================================================
-// MODULE 2: AUTHENTICATION & ROLE PROVISIONING
+// MODULE 2: AUTHENTICATION, ROLE PROVISIONING & PROFILE SETTINGS
 // ============================================================================
 app.post('/api/auth/register', authController.register);
 app.post('/api/auth/login', authController.login);
-app.get('/api/auth/me', verifyToken, authController.me);
+app.get('/api/auth/me', authController.me);
+app.patch('/api/auth/profile', authController.updateProfile);
+app.put('/api/users/profile', authController.updateProfile);
+app.patch('/api/users/settings', authController.updateProfile);
 
 
 // ============================================================================
@@ -92,8 +99,42 @@ app.delete('/api/bookings/:bookingId/cancel', bookingController.cancelBooking);
 app.get('/api/bookings/ticket/:bookingId', qrController.generateBookingQRCode);
 app.post('/api/bookings/check-in', qrController.verifyAndCheckIn);
 app.post('/api/operations/sos', qrController.triggerEmergencySOS);
+app.post('/api/operations/tasks', qrController.createStaffTask);
 app.patch('/api/operations/tasks/:taskId/resolve', qrController.resolveStaffTask);
 app.get('/api/operations/analytics', qrController.getOperationsAndFinanceDashboard);
+app.get('/api/operations/bookings', qrController.getAllBookingsForOperations);
+app.get('/api/admin/users', qrController.getAllUsersAdmin);
+app.patch('/api/admin/users/:userId', qrController.updateUserAdmin);
+
+// ============================================================================
+// MODULE 6: TRAINING PROGRAMS, COACH DASHBOARD & STUDENT ENROLLMENTS
+// ============================================================================
+app.get('/api/programs', programController.getAllPrograms);
+app.get('/api/programs/coach', programController.getCoachPrograms);
+app.get('/api/programs/enrolled', programController.getMyEnrolledPrograms);
+app.post('/api/programs', programController.createProgram);
+app.delete('/api/programs/:programId', programController.deleteProgram);
+app.post('/api/programs/:programId/enroll', programController.enrollInProgram);
+app.delete('/api/programs/:programId/enroll', programController.unenrollFromProgram);
+
+// ============================================================================
+// MODULE 7: CAMPUS EVENTS, TOURNAMENTS & REGISTRATIONS
+// ============================================================================
+app.get('/api/events', eventController.getAllEvents);
+app.post('/api/events', eventController.createEvent);
+app.post('/api/events/:eventId/register', eventController.registerForEvent);
+app.delete('/api/events/:eventId/register', eventController.unregisterFromEvent);
+app.delete('/api/events/:eventId', eventController.deleteEvent);
+
+// ============================================================================
+// MODULE 8: REWARDS CATALOG, POINTS REDEMPTION & ADMIN REWARD GRANTS
+// ============================================================================
+app.get('/api/rewards', rewardController.getRewardsDashboard);
+app.post('/api/rewards/redeem', rewardController.redeemReward);
+app.post('/api/rewards/items', rewardController.createRewardItem);
+app.patch('/api/rewards/items/:id', rewardController.updateRewardItem);
+app.delete('/api/rewards/items/:id', rewardController.deleteRewardItem);
+app.post('/api/rewards/grant', rewardController.grantUserReward);
 
 // Root Backend Status Endpoint (shows when frontend is removed or via /api/status)
 app.get(['/', '/api/status'], (req, res) => {

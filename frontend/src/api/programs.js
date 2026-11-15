@@ -1,35 +1,33 @@
-import { getStoredUser } from './client';
+// Connects Coach & Student Training Program pages to the backend via window.TripleG1D_API
 
-const KEY = 'tripleg1d_programs';
-
-const read = () => {
-    try { return JSON.parse(localStorage.getItem(KEY)) ?? []; } catch { return []; }
-};
-
-// all programs (the end-user programs page will use this later)
-export async function getAllPrograms() {
-    return read();
+export async function getAllPrograms(filters = {}) {
+    const res = await window.TripleG1D_API.getPrograms(filters);
+    return Array.isArray(res) ? res : (res?.data ?? []);
 }
 
-// only the logged-in coach's programs
 export async function getMyPrograms() {
-    const me = getStoredUser();
-    return read().filter((p) => p.coachId === (me?.id ?? me?.email ?? 'coach'));
+    const res = await window.TripleG1D_API.getCoachPrograms();
+    return Array.isArray(res) ? res : (res?.data ?? []);
+}
+
+export async function getEnrolledPrograms() {
+    const res = await window.TripleG1D_API.getEnrolledPrograms();
+    return Array.isArray(res) ? res : (res?.data ?? []);
 }
 
 export async function createProgram(data) {
-    const me = getStoredUser();
-    const program = {
-        ...data,
-        id: crypto.randomUUID(),
-        coachId: me?.id ?? me?.email ?? 'coach',
-        coachName: me?.fullName ?? me?.name ?? '',
-        createdAt: new Date().toISOString(),
-    };
-    try {
-        localStorage.setItem(KEY, JSON.stringify([program, ...read()]));
-    } catch {
-        throw new Error('Could not save the program. The picture may be too large.');
-    }
-    return program;
+    const res = await window.TripleG1D_API.createProgram(data);
+    return res?.data ?? res;
+}
+
+export async function deleteProgram(programId) {
+    return await window.TripleG1D_API.deleteProgram(programId);
+}
+
+export async function enrollInProgram(programId, paymentMethod = null) {
+    return await window.TripleG1D_API.enrollProgram(programId, paymentMethod);
+}
+
+export async function unenrollFromProgram(programId) {
+    return await window.TripleG1D_API.unenrollProgram(programId);
 }
