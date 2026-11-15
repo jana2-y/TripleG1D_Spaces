@@ -1,0 +1,710 @@
+/* Login + register. Uses the tokens from global.css (--maroon, --border, --muted ...) */
+
+.auth {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    background: var(--bg);
+}
+
+/* =========================================================
+   TEXT SIZE FOLLOWS THE PAGE SIZE
+   Everything is sized in rem, so scaling the root scales all text.
+   ========================================================= */
+@media (min-width: 901px) {
+    html:has(.auth) {
+        font-size: clamp(11px, min(1.75vh, 1.1vw), 17px);
+    }
+}
+
+@media (min-width: 601px) and (max-width: 900px) {
+    html:has(.auth) {
+        font-size: clamp(13px, 2vw, 16px);
+    }
+}
+
+@media (max-width: 600px) {
+    html:has(.auth) {
+        font-size: clamp(12px, min(3.6vw, 2.1dvh), 16px);
+    }
+}
+
+/* ----- left: brand panel (photo + semi-transparent burgundy overlay) ----- */
+.auth__brand {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 2rem;
+    padding: 2.5rem clamp(1.5rem, 4vw, 3.5rem);
+    color: #fff;
+
+    background-color: var(--maroon-dark);
+    background-image:
+        linear-gradient(rgba(94, 12, 30, 0.78), rgba(94, 12, 30, 0.78)),
+        var(--brand-img);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.auth__logo {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -.03em;
+}
+
+/* tagline is only used on phones */
+.auth__tagline {
+    display: none;
+}
+
+.auth__pitch {
+    margin-block: auto;
+}
+
+.auth__pitch h2 {
+    max-width: 20ch;
+    font-size: clamp(1.9rem, 3.2vw, 2.6rem);
+    font-weight: 800;
+    letter-spacing: -.04em;
+    line-height: 1.08;
+}
+
+.auth__pitch p {
+    max-width: 30rem;
+    margin-top: 1rem;
+    font-size: 1rem;
+    line-height: 1.55;
+    color: #ffffffe6;
+}
+
+.auth__slots {
+    display: grid;
+    gap: .5rem;
+    max-width: 24rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.auth__slot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: .75rem 1rem;
+    background: #ffffff1f;
+    border: 1px solid #ffffff2e;
+    border-radius: .75rem;
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+.auth__slot small {
+    font-size: .75rem;
+    font-weight: 600;
+    color: #ffd6da;
+}
+
+.auth__slot--taken {
+    background: rgba(255, 255, 255, .04);
+    border-color: rgba(255, 255, 255, .08);
+    color: rgba(255, 255, 255, .42);
+}
+
+.auth__slot--taken span {
+    text-decoration: line-through;
+}
+
+.auth__slot--taken small {
+    color: rgba(255, 255, 255, .42);
+}
+
+/* ----- right: form ----- */
+.auth__panel {
+    display: grid;
+    place-items: center;
+    padding: 2.5rem 1.25rem;
+}
+
+.auth__wrap {
+    width: min(100%, 27rem);
+}
+
+.auth__head h1 {
+    font-size: clamp(1.9rem, 4vw, 2.3rem);
+    font-weight: 800;
+    letter-spacing: -.04em;
+    line-height: 1.1;
+    color: var(--maroon-dark);
+}
+
+.auth__head p {
+    margin-top: .5rem;
+    font-size: .95rem;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+.auth__form {
+    display: grid;
+    gap: 1.1rem;
+    margin-top: 1.9rem;
+}
+
+.auth__row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .9rem;
+}
+
+.auth__full {
+    grid-column: 1 / -1;
+}
+
+.auth-field {
+    display: grid;
+    gap: .4rem;
+    min-width: 0;
+}
+
+.auth-field label {
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.auth-icon-wrap {
+    position: relative;
+}
+
+/* icons are hidden on laptop and tablet, shown on phones */
+.auth-icon {
+    display: none;
+}
+
+.auth-input {
+    width: 100%;
+    height: 3.1rem;
+    padding: 0 .95rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .8rem;
+    font: inherit;
+    font-size: .95rem;
+    color: var(--text);
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.auth-input:hover {
+    border-color: #d9c9bc;
+}
+
+.auth-input:focus {
+    outline: none;
+    border-color: var(--maroon);
+    box-shadow: 0 0 0 3px rgba(122, 17, 40, .12);
+}
+
+.auth-password {
+    position: relative;
+}
+
+.auth-password .auth-input {
+    padding-right: 2.9rem;
+}
+
+.auth-password__toggle {
+    position: absolute;
+    top: 50%;
+    right: .45rem;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    border: 0;
+    border-radius: .5rem;
+    background: transparent;
+    color: var(--muted);
+    transition: background .15s, color .15s;
+}
+
+.auth-password__toggle:hover {
+    background: var(--sand);
+    color: var(--maroon);
+}
+
+.auth__submit {
+    height: 3.2rem;
+    margin-top: .3rem;
+    border: 0;
+    border-radius: .8rem;
+    background: var(--maroon);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    box-shadow: 0 8px 18px rgba(122, 17, 40, .22);
+    transition: background .15s, transform .15s;
+}
+
+.auth__submit:hover:not(:disabled) {
+    background: var(--maroon-dark);
+}
+
+.auth__submit:active:not(:disabled) {
+    transform: scale(.99);
+}
+
+.auth__submit:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.auth__error,
+.auth__notice {
+    padding: .75rem 1rem;
+    border-radius: .75rem;
+    font-size: .88rem;
+    line-height: 1.4;
+}
+
+.auth__error {
+    background: var(--rose);
+    border: 1px solid #f5d6d3;
+    color: var(--rose-text);
+}
+
+.auth__notice {
+    background: #e3f3e8;
+    border: 1px solid #c9e6d2;
+    color: #1f6b3f;
+}
+
+.auth__switch {
+    margin-top: 1.6rem;
+    text-align: center;
+    font-size: .9rem;
+    color: var(--muted);
+}
+
+.auth__switch a {
+    font-weight: 600;
+    color: var(--maroon);
+}
+
+.auth__switch a:hover {
+    text-decoration: underline;
+}
+
+/* =========================================================
+   TABLET (601px to 900px): same split layout, scaled down
+   ========================================================= */
+@media (min-width: 601px) and (max-width: 900px) {
+    .auth__brand {
+        gap: 1.25rem;
+        padding: 1.75rem 1.5rem;
+    }
+
+    .auth__logo {
+        font-size: 1.25rem;
+    }
+
+    .auth__pitch h2 {
+        font-size: clamp(1.4rem, 3.6vw, 1.9rem);
+    }
+
+    .auth__pitch p {
+        margin-top: .75rem;
+        font-size: .88rem;
+    }
+
+    .auth__panel {
+        padding: 1.5rem 1.25rem;
+    }
+
+    .auth__wrap {
+        width: min(100%, 24rem);
+    }
+
+    .auth__head h1 {
+        font-size: 1.7rem;
+    }
+
+    .auth__head p {
+        font-size: .85rem;
+    }
+
+    .auth__form {
+        gap: .9rem;
+        margin-top: 1.4rem;
+    }
+
+    .auth__row {
+        gap: .7rem;
+    }
+
+    .auth-input {
+        height: 2.8rem;
+        font-size: .88rem;
+    }
+
+    .auth__submit {
+        height: 2.9rem;
+        font-size: .92rem;
+    }
+
+    .auth__switch {
+        margin-top: 1.2rem;
+        font-size: .82rem;
+    }
+}
+
+/* =========================================================
+   MOBILE (600px and below): full-screen photo + burgundy
+   overlay, logo and tagline on top, white card with the form
+   ========================================================= */
+@media (max-width: 600px) {
+    .auth {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        padding: 1rem;
+        overflow: hidden;
+
+        background-color: var(--maroon-dark);
+        background-image:
+            linear-gradient(rgba(94, 12, 30, 0.68), rgba(94, 12, 30, 0.68)),
+            var(--brand-img);
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+    }
+
+    /* the brand panel dissolves: logo and tagline become part of the screen */
+    .auth__brand {
+        display: contents;
+    }
+
+    .auth__logo {
+        font-size: 2.8rem;
+        font-weight: 800;
+        line-height: 1.1;
+        color: #fff;
+        text-align: center;
+    }
+
+    .auth__tagline {
+        display: block;
+        margin-top: .35rem;
+        font-size: .95rem;
+        font-weight: 500;
+        color: #ffffffeb;
+        text-align: center;
+    }
+
+    .auth__pitch,
+    .auth__slots {
+        display: none;
+    }
+
+    /* ----- the white card ----- */
+    .auth__panel {
+        display: block;
+        width: min(100%, 26rem);
+        max-height: calc(100dvh - 6.5rem);
+        margin-top: 1.1rem;
+        padding: 1.2rem 1.1rem 1rem;
+        background: #fffdfb;
+        border-radius: 1.4rem;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, .28);
+        overflow-y: auto;
+        /* safety net for very small screens only */
+    }
+
+    .auth__wrap {
+        width: 100%;
+    }
+
+    .auth__head {
+        text-align: center;
+    }
+
+    .auth__head h1 {
+        font-size: 1.9rem;
+    }
+
+    .auth__head p {
+        display: block;
+        margin-top: .25rem;
+        font-size: .8rem;
+        line-height: 1.35;
+    }
+
+    /* register page: smaller titles so all the fields still fit */
+    .auth:has(.auth__form--compact) .auth__logo {
+        font-size: 2.2rem;
+    }
+
+    .auth:has(.auth__form--compact) .auth__tagline {
+        font-size: .8rem;
+    }
+
+    .auth:has(.auth__form--compact) .auth__head h1 {
+        font-size: 1.6rem;
+    }
+
+    .auth:has(.auth__form--compact) .auth__head p {
+        margin-top: .2rem;
+        font-size: .72rem;
+        line-height: 1.3;
+    }
+
+    .auth:has(.auth__form--compact) .auth__panel {
+        margin-top: .8rem;
+        padding: 1rem .95rem .8rem;
+    }
+
+    /* ----- form ----- */
+    .auth__form {
+        gap: .8rem;
+        margin-top: 1rem;
+    }
+
+    /* register form: two fields per row */
+    .auth__form--compact {
+        grid-template-columns: 1fr 1fr;
+        gap: .5rem .6rem;
+        margin-top: .7rem;
+    }
+
+    .auth__form--compact .auth__row {
+        display: contents;
+    }
+
+    .auth__form--compact .auth__error,
+    .auth__form--compact .auth__notice,
+    .auth__form--compact .auth__submit {
+        grid-column: 1 / -1;
+    }
+
+    .auth-field {
+        gap: .25rem;
+    }
+
+    .auth-field label {
+        font-size: .76rem;
+    }
+
+    .auth-input {
+        height: 2.8rem;
+        padding: 0 .75rem;
+        border-radius: .7rem;
+        font-size: 16px;
+        /* 16px stops iOS from zooming on focus */
+    }
+
+    .auth__form--compact .auth-input {
+        height: 2.35rem;
+        font-size: 16px;
+    }
+
+    /* icons inside the fields */
+    .auth-icon {
+        display: block;
+        position: absolute;
+        left: .8rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--muted);
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .auth__form--compact .auth-icon {
+        left: .65rem;
+        width: 16px;
+        height: 16px;
+    }
+
+    .auth-input--icon {
+        padding-left: 2.5rem;
+    }
+
+    .auth__form--compact .auth-input--icon {
+        padding-left: 2.1rem;
+    }
+
+    .auth-password .auth-input {
+        padding-right: 2.5rem;
+    }
+
+    .auth-password__toggle {
+        right: .3rem;
+        width: 2rem;
+        height: 2rem;
+    }
+
+    .auth__form--compact .auth-password__toggle {
+        width: 1.8rem;
+        height: 1.8rem;
+    }
+
+    .auth__submit {
+        height: 3rem;
+        margin-top: .2rem;
+        border-radius: .7rem;
+        font-size: 1rem;
+    }
+
+    .auth__form--compact .auth__submit {
+        height: 2.6rem;
+    }
+
+    .auth__error,
+    .auth__notice {
+        padding: .5rem .75rem;
+        font-size: .78rem;
+    }
+
+    .auth__switch {
+        margin-top: 1rem;
+        font-size: .85rem;
+    }
+
+    .auth:has(.auth__form--compact) .auth__switch {
+        margin-top: .6rem;
+        font-size: .78rem;
+    }
+}
+
+/* short phones: tighter spacing so everything still fits */
+@media (max-width: 600px) and (max-height: 700px) {
+    .auth__logo {
+        font-size: 2.1rem;
+    }
+
+    .auth__panel {
+        margin-top: .6rem;
+        max-height: calc(100dvh - 5rem);
+    }
+}
+
+/* =========================================================
+   CUSTOM DROPDOWN (I am a / Campus)
+   Keep this at the end of the file so it overrides the input rules above.
+   ========================================================= */
+.auth-dd {
+    position: relative;
+}
+
+.auth-dd__btn {
+    display: flex;
+    align-items: center;
+    padding-right: 2.2rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.auth-dd__btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.auth-dd__chevron {
+    position: absolute;
+    top: 50%;
+    right: .8rem;
+    transform: translateY(-50%);
+    color: var(--maroon-dark);
+    pointer-events: none;
+    transition: transform .18s;
+}
+
+.auth-dd--open .auth-dd__chevron {
+    transform: translateY(-50%) rotate(180deg);
+}
+
+.auth-dd--open .auth-dd__btn {
+    border-color: var(--maroon);
+    box-shadow: 0 0 0 3px rgba(122, 17, 40, .12);
+}
+
+.auth-dd__menu {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + .35rem);
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: .3rem;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .85rem;
+    box-shadow: 0 16px 32px rgba(37, 22, 26, .16);
+    animation: auth-dd-in .14s ease-out;
+}
+
+@keyframes auth-dd-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.auth-dd__opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .65rem .75rem;
+    border-radius: .6rem;
+    font-size: .92rem;
+    color: var(--text);
+    cursor: pointer;
+    transition: background .12s;
+}
+
+.auth-dd__opt--active {
+    background: var(--sand);
+}
+
+.auth-dd__opt[aria-selected="true"] {
+    font-weight: 700;
+    color: var(--maroon);
+}
+
+/* phones: slightly tighter */
+@media (max-width: 600px) {
+    .auth-dd__btn {
+        padding-right: 1.9rem;
+    }
+
+    .auth-dd__chevron {
+        right: .6rem;
+    }
+
+    .auth-dd__menu {
+        border-radius: .8rem;
+    }
+
+    .auth-dd__opt {
+        padding: .6rem .65rem;
+        font-size: .9rem;
+    }
+}
