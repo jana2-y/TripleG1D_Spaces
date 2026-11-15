@@ -1,8 +1,18 @@
-import { api, getStoredUser } from './client';
-import { getBookingWindow, maxDaysAhead } from '../utils/schedule';
-
-// { "2026-11-06": ["09:00", "12:00"], ... }  start times already taken for one facility
-export async function getBookedSlots(facilityId) {
-  const { from, to } = getBookingWindow(maxDaysAhead(getStoredUser()?.role));
-  return api.get(`/availability?facility=${encodeURIComponent(facilityId)}&from=${from}&to=${to}`);
+// Live schedule fetcher using window.TripleG1D_API.getSchedules(facilityId, date)
+export async function getSchedulesForDate(facilityId, dateStr) {
+  const res = await window.TripleG1D_API.getSchedules(facilityId, dateStr);
+  const schedules = Array.isArray(res) ? res : (res?.schedules || res?.data || []);
+  return schedules.map((s) => ({
+    id: s.id,
+    scheduleId: s.id,
+    facilityId: s.facilityId,
+    date: String(s.date).slice(0, 10),
+    start: s.startTime,
+    end: s.endTime,
+    startTime: s.startTime,
+    endTime: s.endTime,
+    durationHrs: s.durationHrs,
+    isAvailable: Boolean(s.isAvailable),
+    blockReason: s.blockReason ?? null,
+  }));
 }

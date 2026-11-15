@@ -1,6 +1,6 @@
 import '../styles/greeting.css';
 
-export default function Greeting({ name, sessionCount }) {
+export default function Greeting({ name, fullName, universityCredit, sessionCount }) {
     const text =
         sessionCount === 0
             ? <>You have <strong>no confirmed sessions</strong> lined up this week.</>
@@ -10,9 +10,12 @@ export default function Greeting({ name, sessionCount }) {
         <section className="greeting">
             <span className="greeting__dot" aria-hidden="true" />
             <h1 className="greeting__title">
-                Hello {name} <span className="greeting__wave" aria-hidden="true">👋</span>
+                Hello {name || fullName} <span className="greeting__wave" aria-hidden="true">👋</span>
             </h1>
-            <p className="greeting__sub">{text}</p>
+            <p className="greeting__sub">
+                {text}
+                {universityCredit != null}
+            </p>
         </section>
     );
 }

@@ -167,8 +167,9 @@ function Field({ label, error, children, className = '' }) {
 /* ------------------------------------------------------------------ */
 /* Modal                                                               */
 /* ------------------------------------------------------------------ */
-function PaymentPanel({ amount, currency, walletBalance, onClose, onPay }) {
-    const [method, setMethod] = useState('card');
+function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet', discountCode: initialDiscount = '', onClose, onPay }) {
+    const [method, setMethod] = useState(defaultMethod);
+    const [discountCode, setDiscountCode] = useState(initialDiscount);
     const [submitted, setSubmitted] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState('');
@@ -222,7 +223,7 @@ function PaymentPanel({ amount, currency, walletBalance, onClose, onPay }) {
 
         try {
             setBusy(true);
-            await onPay?.({ method, amount, currency, details });
+            await onPay?.({ method, amount, currency, details, discountCode: discountCode.trim() || null });
         } catch (err) {
             setFailure(err?.message || 'Payment could not be completed. Please try again.');
         } finally {
@@ -417,13 +418,15 @@ function PaymentPanel({ amount, currency, walletBalance, onClose, onPay }) {
  *  onClose()     called on X, backdrop click or Esc
  *  onPay({ method, amount, currency, details })  may be async; throw to show an error
  */
-export default function PaymentModal({ open, amount = 600, currency = 'EGP', walletBalance = 0, onClose, onPay }) {
+export default function PaymentModal({ open, amount = 600, currency = 'EGP', walletBalance = 0, defaultMethod = 'wallet', discountCode = '', onClose, onPay }) {
     if (!open) return null;                // unmounting resets all form state
     return (
         <PaymentPanel
             amount={amount}
             currency={currency}
             walletBalance={walletBalance}
+            defaultMethod={defaultMethod}
+            discountCode={discountCode}
             onClose={onClose}
             onPay={onPay}
         />

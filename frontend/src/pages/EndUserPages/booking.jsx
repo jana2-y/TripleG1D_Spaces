@@ -14,21 +14,22 @@ import PageStatus from '../../components/PageStatus';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { getFacilities, priceFor } from '../../api/facilities';
-import { holdSlot, checkout, cancelBooking } from '../../api/bookings';
+import { toFacility } from '../../api/adapters';
 import '../../styles/Booking.css';
 import '../../styles/payment.css';
 
 export default function Booking() {
     const navigate = useNavigate();
-    const { data: user } = useAsync(getCurrentUser, null);
-    const { data: facilities, loading, error, reload } = useAsync(getFacilities, []);
+    const { data: user, reload: reloadUser } = useAsync(getCurrentUser, null);
+    const { data: allFacilities, loading, error, reload } = useAsync(getFacilities, []);
 
     // the dropdown choices
     const [university, setUniversity] = useState('');
+    const [campusVenueList, setCampusVenueList] = useState(null);
     const [facilityId, setFacilityId] = useState('');
 
     // the chosen date & time, remembered together with the facility it was chosen for
-    const [selection, setSelection] = useState(null);      // { facilityId, date, start, end }
+    const [selection, setSelection] = useState(null);      // { facilityId, scheduleId, date, start, end }
     const [pickerOpen, setPickerOpen] = useState(false);
     const closePicker = useCallback(() => setPickerOpen(false), []);
 
@@ -37,69 +38,105 @@ export default function Booking() {
     const [reserving, setReserving] = useState(false);
     const [reserveError, setReserveError] = useState(null);
 
-    const universities = useMemo(() => [...new Set(facilities.map((f) => f.university))], [facilities]);
-    const campusFacilities = useMemo(() => facilities.filter((f) => f.university === university), [facilities, university]);
-    const facility = useMemo(() => facilities.find((f) => String(f.id) === facilityId) ?? null, [facilities, facilityId]);
+    const universities = useMemo(() => [...new Set(allFacilities.map((f) => f.university))], [allFacilities]);
+    const campusFacilities = useMemo(() => {
+        if (campusVenueList) return campusVenueList;
+        return allFacilities.filter((f) => f.university === university);
+    }, [allFacilities, campusVenueList, university]);
 
-    const chooseUniversity = (v) => { setUniversity(v); setFacilityId(''); };
+    const facility = useMemo(
+        () =>
+            campusFacilities.find((f) => String(f.id) === facilityId) ??
+            allFacilities.find((f) => String(f.id) === facilityId) ??
+            null,
+        [campusFacilities, allFacilities, facilityId]
+    );
+
+    const chooseUniversity = async (v) => {
+        setUniversity(v);
+        setFacilityId('');
+        setCampusVenueList(null);
+        try {
+            const res = await window.TripleG1D_API.getFacilities(v, 'en');
+            const list = Array.isArray(res) ? res : (res?.data ?? []);
+            setCampusVenueList(list.map(toFacility));
+        } catch {
+            // fallback to filtered allFacilities if campus query fails
+        }
+    };
 
     // a date & time only counts if it was picked for the facility that is selected right now
     const dateTime = selection && facility && selection.facilityId === facility.id ? selection : null;
 
     const fee = facility && user ? priceFor(facility, user.role, dateTime?.start) : null;
-    const canReserve = Boolean(facility?.isOpen && dateTime) && !reserving;
+    const canReserve = Boolean(facility?.isOpen && dateTime?.scheduleId) && !reserving;
 
     const dateHint = !facility
         ? 'Choose where you want to book first'
         : `This facility is closed right now (${facility.venueState.replace('_', ' ').toLowerCase()})`;
 
-    // STEP 1: hold the slot for 5 minutes, then open the payment popup
+    // STEP 1: hold the slot for 5 minutes via TripleG1D_API.holdSlot(facilityId, scheduleId), then open the payment popup
     const reserve = async () => {
         setReserveError(null);
         setReserving(true);
         try {
-            const result = await holdSlot({
-                facilityId: facility.id,
-                date: dateTime.date,
-                start: dateTime.start,
-                end: dateTime.end,
-            });
+            const result = await window.TripleG1D_API.holdSlot(facility.id, dateTime.scheduleId);
             setHeld(result);
         } catch (err) {
             setReserveError(err.message);
-            if (err.status === 409) setSelection(null);      // someone else took it: pick again
+            if (err.status === 409 || err.status === 400) setSelection(null);
         } finally {
             setReserving(false);
         }
     };
 
-    // closing the popup without paying frees the slot straight away
+    // Close the payment modal (the 5-minute TTL cron job releases expired holds without triggering a late-cancel penalty)
     const closePay = () => {
-        if (held) cancelBooking({ id: held.data.id }).catch(() => { });
         setHeld(null);
     };
 
-    // STEP 2: pay. If this throws, the popup shows the message and stays open.
-    const handlePay = async ({ method }) => {
+    // STEP 2: pay via TripleG1D_API.checkout({ facilityId, scheduleId, paymentMethod, discountCode })
+    const handlePay = async ({ method, discountCode }) => {
         const isGuest = user?.role === 'EXTERNAL_GUEST';
         if (!isGuest && method !== 'wallet') {
             throw new Error('Students and staff pay with University Credit. Choose TripleG1D Account Wallet.');
         }
-        if (isGuest && method !== 'card') {
-            throw new Error('External guests can pay by card only for now.');
+        if (isGuest && method === 'wallet') {
+            throw new Error('External guests cannot pay with University Credit. Please choose Card or another online method.');
         }
 
-        await checkout({
-            bookingId: held.data.id,
-            paymentGateway: isGuest ? 'PAYMOB' : 'UNIVERSITY_CREDIT',
+        const checkoutResult = await window.TripleG1D_API.checkout({
+            facilityId: facility.id,
+            scheduleId: dateTime.scheduleId,
+            bookingId: held?.data?.id,
+            paymentMethod: isGuest ? (method === 'stripe' ? 'STRIPE' : 'PAYMOB_CARD') : 'UNIVERSITY_CREDIT',
+            discountCode: discountCode || user?.discountCode || null,
         });
+
+        const confirmedBookingId = checkoutResult?.data?.booking?.id ?? held?.data?.id;
+        let qrCodeImage = null;
+        if (confirmedBookingId) {
+            try {
+                const qrData = await window.TripleG1D_API.getTicketQR(confirmedBookingId);
+                qrCodeImage = qrData?.qrCodeImage ?? qrData?.qrCode ?? null;
+            } catch {
+                // QR can also be fetched when viewing summary
+            }
+        }
+
+        reloadUser();
         setHeld(null);
-        navigate('/past-bookings');          // the new booking shows under "Active"
+        navigate('/past-bookings', {
+            state: {
+                newBookingId: confirmedBookingId,
+                qrCodeImage,
+            },
+        });
     };
 
     return (
         <div className="booking">
-            <Header hasUnread={user?.hasUnreadNotifications} />
+            <Header user={user} hasUnread={user?.hasUnreadNotifications} />
 
             <main className="container booking__main">
                 <div>
@@ -186,8 +223,10 @@ export default function Booking() {
 
             <PaymentModal
                 open={Boolean(held)}
-                amount={Number(held?.pricing?.totalAmount ?? 0)}
+                amount={Number(held?.pricing?.totalAmount ?? fee ?? 0)}
                 walletBalance={Number(user?.universityCredit ?? 0)}
+                defaultMethod={user?.role === 'EXTERNAL_GUEST' ? 'card' : 'wallet'}
+                discountCode={user?.discountCode ?? ''}
                 onClose={closePay}
                 onPay={handlePay}
             />

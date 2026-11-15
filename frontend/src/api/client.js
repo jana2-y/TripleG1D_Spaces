@@ -1,12 +1,15 @@
-// Talks to the TripleG1D backend. Override the address with VITE_API_URL in frontend/.env.local
-const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api';
+// Talks to the TripleG1D backend via window.TripleG1D_API (apiBridge.js)
+const BASE_URL = import.meta.env.VITE_API_URL ?? window.TripleG1D_API?.BASE_URL ?? 'http://localhost:5000/api';
 
-const TOKEN_KEY = 'g1d_token';
-const USER_KEY = 'g1d_user';
+const TOKEN_KEY = 'tripleg1d_token';
+const USER_KEY = 'tripleg1d_user';
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 
 export function getStoredUser() {
+  if (window.TripleG1D_API?.getCurrentUser) {
+    return window.TripleG1D_API.getCurrentUser();
+  }
   try {
     return JSON.parse(localStorage.getItem(USER_KEY));
   } catch {
@@ -15,11 +18,19 @@ export function getStoredUser() {
 }
 
 export function saveSession(token, user) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (window.TripleG1D_API?.saveSession) {
+    window.TripleG1D_API.saveSession(token, user);
+    return;
+  }
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearSession() {
+  if (window.TripleG1D_API?.logout) {
+    window.TripleG1D_API.logout();
+    return;
+  }
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
 }
@@ -38,12 +49,11 @@ async function request(path, { method = 'GET', body } = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    // expired / invalid token -> back to the login page
     if (response.status === 401 && token) {
       clearSession();
       window.location.assign('/login');
     }
-    const error = new Error(data?.message ?? `Request failed (${response.status})`);
+    const error = new Error(data?.error ?? data?.message ?? `Request failed (${response.status})`);
     error.status = response.status;
     error.data = data;
     throw error;

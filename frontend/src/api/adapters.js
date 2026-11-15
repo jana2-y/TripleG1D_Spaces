@@ -7,7 +7,9 @@ export const campusLabel = (campus) => CAMPUS_LABELS[campus] ?? campus;
 const PAYMENT_LABELS = {
     UNIVERSITY_CREDIT: 'University Credit',
     PAYMOB: 'Card (Paymob)',
+    PAYMOB_CARD: 'Card (Paymob)',
     STRIPE: 'Card (Stripe)',
+    INSTAPAY: 'InstaPay',
 };
 
 // "2026-11-06T00:00:00.000Z" + "14:00"  ->  ISO string of that local date & time
@@ -31,6 +33,7 @@ export function toBooking(b) {
         paymentMethod: transaction ? (PAYMENT_LABELS[transaction.paymentMethod] ?? transaction.paymentMethod) : null,
         facilityId: b.facilityId,
         scheduleId: b.scheduleId,
+        qrCodeHash: b.qrCodeHash ?? null,
     };
 }
 
@@ -54,10 +57,14 @@ export function toFacility(f) {
 }
 
 export function toUser(u) {
+    if (!u) return null;
+    const fullName = u.fullName || u.name || 'Member';
     return {
         ...u,
-        name: u.fullName.split(' ')[0],             // "Hello Jana"
-        enrolledPrograms: 0,
-        hasUnreadNotifications: false,
+        fullName,
+        name: fullName.split(' ')[0],               // "Hello Jana"
+        universityCredit: Number(u.universityCredit ?? 0),
+        enrolledPrograms: u.enrolledPrograms ?? 0,
+        hasUnreadNotifications: Boolean(u.hasUnreadNotifications),
     };
 }

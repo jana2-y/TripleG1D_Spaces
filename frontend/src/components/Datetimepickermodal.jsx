@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import PageStatus from './PageStatus';
-import { useAsync } from '../hooks/useAsync';
-import { getBookedSlots } from '../api/availability';
 import { getStoredUser } from '../api/client';
 import {
     buildMonthCells, formatLongDate, getBookableMonths, getBookingWindow, getDateStatus,
@@ -11,8 +9,8 @@ import {
 import '../styles/modal.css';      // shared backdrop
 import '../styles/picker.css';
 
-// Big popup: pick a day (this month or next), then one of its free time slots.
-// Days with nothing left and slots that are taken are shown crossed out and can't be clicked.
+// Big popup: pick a day, then fetch live time slots for that facility & date via TripleG1D_API.getSchedules(facilityId, date).
+// Slots where isAvailable === false are disabled and marked Booked.
 export default function DateTimePickerModal({ facility, value, onSelect, onClose }) {
     const closeRef = useRef(null);
 
@@ -20,15 +18,14 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
     const todayISO = toISODate(now);
     const months = useMemo(() => getBookableMonths(now), [now]);
     const weekdays = useMemo(() => weekdayLabels(), []);
-    const lastISO = useMemo(() => getBookingWindow(maxDaysAhead(getStoredUser()?.role)).to, []);
 
-    // what is already booked for THIS room (fetched every time the popup opens, so it is fresh)
-    const fetchBooked = useCallback(() => getBookedSlots(facility.id), [facility.id]);
-    const { data, loading, error, reload } = useAsync(fetchBooked, {});
-    const booked = data ?? {};
-
-    const [pickedDate, setPickedDate] = useState(value?.date ?? null);
+    const [pickedDate, setPickedDate] = useState(value?.date ?? todayISO);
+    const [pickedScheduleId, setPickedScheduleId] = useState(value?.scheduleId ?? value?.id ?? null);
     const [pickedStart, setPickedStart] = useState(value?.start ?? null);
+    const [schedulesByDate, setSchedulesByDate] = useState({});
+    const [loadingSlots, setLoadingSlots] = useState(false);
+    const [slotsError, setSlotsError] = useState(null);
+    const [reloadKey, setReloadKey] = useState(0);
 
     useEffect(() => {
         closeRef.current?.focus();
@@ -44,18 +41,74 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
         };
     }, [onClose]);
 
-    const statuses = pickedDate ? getSlotStatuses(pickedDate, booked[pickedDate], now) : [];
-    const chosen = statuses.find((s) => s.slot.start === pickedStart && s.status === 'available');
+    // Fetch real-time slots whenever facility or pickedDate changes
+    useEffect(() => {
+        if (!facility?.id || !pickedDate) return;
+        let cancelled = false;
+
+        async function loadSchedules() {
+            setLoadingSlots(true);
+            setSlotsError(null);
+            try {
+                const res = await window.TripleG1D_API.getSchedules(facility.id, pickedDate);
+                const rawList = Array.isArray(res) ? res : (res?.schedules || res?.data || []);
+                const mappedList = rawList.map((s) => ({
+                    id: s.id,
+                    scheduleId: s.id,
+                    facilityId: s.facilityId ?? facility.id,
+                    date: s.date ? String(s.date).slice(0, 10) : pickedDate,
+                    startTime: s.startTime ?? s.start,
+                    endTime: s.endTime ?? s.end,
+                    start: s.startTime ?? s.start,
+                    end: s.endTime ?? s.end,
+                    durationHrs: s.durationHrs ?? 1.5,
+                    isAvailable: Boolean(s.isAvailable),
+                    blockReason: s.blockReason ?? null,
+                }));
+                if (!cancelled) {
+                    setSchedulesByDate((prev) => ({ ...prev, [pickedDate]: mappedList }));
+                }
+            } catch (err) {
+                if (!cancelled) setSlotsError(err);
+            } finally {
+                if (!cancelled) setLoadingSlots(false);
+            }
+        }
+
+        loadSchedules();
+        return () => { cancelled = true; };
+    }, [facility?.id, pickedDate, reloadKey]);
+
+    const currentSchedules = pickedDate ? (schedulesByDate[pickedDate] ?? []) : [];
+    const statuses = useMemo(
+        () => (pickedDate ? getSlotStatuses(pickedDate, currentSchedules) : []),
+        [pickedDate, currentSchedules]
+    );
+    const chosen = statuses.find(
+        (s) =>
+            s.slot.isAvailable &&
+            ((pickedScheduleId != null && s.slot.id === pickedScheduleId) ||
+                (pickedStart != null && s.slot.start === pickedStart))
+    );
 
     const pickDate = (iso) => {
         if (iso === pickedDate) return;
         setPickedDate(iso);
+        setPickedScheduleId(null);
         setPickedStart(null);              // a new day means choosing the time again
     };
 
     const confirm = () => {
         if (!chosen) return;
-        onSelect({ date: pickedDate, start: chosen.slot.start, end: chosen.slot.end });
+        onSelect({
+            scheduleId: chosen.slot.id,
+            id: chosen.slot.id,
+            date: pickedDate,
+            start: chosen.slot.start,
+            end: chosen.slot.end,
+            startTime: chosen.slot.startTime,
+            endTime: chosen.slot.endTime,
+        });
         onClose();
     };
 
@@ -78,81 +131,95 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                     </button>
                 </header>
 
-                {loading || error ? (
-                    <div className="picker__status"><PageStatus loading={loading} error={error} onRetry={reload} /></div>
-                ) : (
-                    <div className="picker__body">
-                        <div className="picker__calendar">
-                            <div className="picker__months">
-                                {months.map(({ year, month, label }) => (
-                                    <section key={label} className="month" aria-label={label}>
-                                        <h3 className="month__title">{label}</h3>
+                <div className="picker__body">
+                    <div className="picker__calendar">
+                        <div className="picker__months">
+                            {months.map(({ year, month, label }) => (
+                                <section key={label} className="month" aria-label={label}>
+                                    <h3 className="month__title">{label}</h3>
 
-                                        <div className="month__weekdays" aria-hidden="true">
-                                            {weekdays.map((d) => <span key={d}>{d}</span>)}
-                                        </div>
+                                    <div className="month__weekdays" aria-hidden="true">
+                                        {weekdays.map((d) => <span key={d}>{d}</span>)}
+                                    </div>
 
-                                        <div className="month__grid">
-                                            {buildMonthCells(year, month).map((iso, i) => {
-                                                if (!iso) return <span key={`blank-${i}`} />;
+                                    <div className="month__grid">
+                                        {buildMonthCells(year, month).map((iso, i) => {
+                                            if (!iso) return <span key={`blank-${i}`} />;
 
-                                                const status = getDateStatus(iso, booked[iso], now, lastISO);   // 'open' | 'full' | 'past'
-                                                const selected = iso === pickedDate;
-                                                return (
-                                                    <button
-                                                        key={iso}
-                                                        type="button"
-                                                        className={[
-                                                            'day', `day--${status}`,
-                                                            selected && 'day--selected',
-                                                            iso === todayISO && 'day--today',
-                                                        ].filter(Boolean).join(' ')}
-                                                        disabled={status !== 'open'}
-                                                        aria-pressed={selected}
-                                                        aria-label={`${formatLongDate(iso)}${status === 'full' ? ', fully booked' : ''}`}
-                                                        onClick={() => pickDate(iso)}
-                                                    >
-                                                        {Number(iso.slice(8))}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </section>
-                                ))}
-                            </div>
-
-                            <ul className="legend" aria-label="Legend">
-                                <li><i className="legend__swatch" /> Available</li>
-                                <li><i className="legend__swatch legend__swatch--selected" /> Selected</li>
-                                <li><i className="legend__swatch legend__swatch--full" /> Fully booked</li>
-                            </ul>
+                                            const status = getDateStatus(iso, schedulesByDate[iso], now);   // 'open' | 'full' | 'past'
+                                            const selected = iso === pickedDate;
+                                            return (
+                                                <button
+                                                    key={iso}
+                                                    type="button"
+                                                    className={[
+                                                        'day', `day--${status}`,
+                                                        selected && 'day--selected',
+                                                        iso === todayISO && 'day--today',
+                                                    ].filter(Boolean).join(' ')}
+                                                    disabled={status !== 'open'}
+                                                    aria-pressed={selected}
+                                                    aria-label={`${formatLongDate(iso)}${status === 'full' ? ', fully booked' : ''}`}
+                                                    onClick={() => pickDate(iso)}
+                                                >
+                                                    {Number(iso.slice(8))}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </section>
+                            ))}
                         </div>
 
-                        <aside className="picker__times" aria-live="polite">
-                            <h3 className="picker__times-title">{pickedDate ? formatLongDate(pickedDate) : 'Available times'}</h3>
+                        <ul className="legend" aria-label="Legend">
+                            <li><i className="legend__swatch" /> Available</li>
+                            <li><i className="legend__swatch legend__swatch--selected" /> Selected</li>
+                            <li><i className="legend__swatch legend__swatch--full" /> Fully booked</li>
+                        </ul>
+                    </div>
 
-                            {pickedDate ? (
-                                <div className="slots">
-                                    {statuses.map(({ slot, status }) => (
+                    <aside className="picker__times" aria-live="polite">
+                        <h3 className="picker__times-title">{pickedDate ? formatLongDate(pickedDate) : 'Available times'}</h3>
+
+                        {!pickedDate ? (
+                            <p className="picker__hint">Pick a day on the calendar to see its times.</p>
+                        ) : loadingSlots || slotsError ? (
+                            <PageStatus
+                                loading={loadingSlots}
+                                error={slotsError}
+                                onRetry={() => setReloadKey((k) => k + 1)}
+                            />
+                        ) : statuses.length === 0 ? (
+                            <p className="picker__hint">No scheduled slots available for this date.</p>
+                        ) : (
+                            <div className="slots">
+                                {statuses.map(({ slot, status }) => {
+                                    const isSelected =
+                                        (pickedScheduleId != null && pickedScheduleId === slot.id) ||
+                                        (pickedScheduleId == null && pickedStart === slot.start);
+                                    return (
                                         <button
-                                            key={slot.start}
+                                            key={slot.id ?? slot.start}
                                             type="button"
-                                            className={`slot slot--${status} ${pickedStart === slot.start ? 'slot--selected' : ''}`}
-                                            disabled={status !== 'available'}
-                                            aria-pressed={pickedStart === slot.start}
-                                            onClick={() => setPickedStart(slot.start)}
+                                            className={`slot slot--${status} ${isSelected ? 'slot--selected' : ''}`}
+                                            disabled={slot.isAvailable === false}
+                                            aria-pressed={isSelected}
+                                            onClick={() => {
+                                                setPickedScheduleId(slot.id);
+                                                setPickedStart(slot.start);
+                                            }}
                                         >
                                             <span>{slotLabel(slot)}</span>
-                                            {status !== 'available' && <small>{status === 'booked' ? 'Booked' : 'Passed'}</small>}
+                                            {slot.isAvailable === false && (
+                                                <small>{slot.blockReason || 'Booked'}</small>
+                                            )}
                                         </button>
-                                    ))}
-                                </div>
-                            ) : (
-                                <p className="picker__hint">Pick a day on the calendar to see its times.</p>
-                            )}
-                        </aside>
-                    </div>
-                )}
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </aside>
+                </div>
 
                 <footer className="picker__foot">
                     <p className="picker__summary">

@@ -1,8 +1,8 @@
-import { api } from './client';
 import { toFacility } from './adapters';
 
-export async function getFacilities() {
-    const { data } = await api.get('/public/facilities');
+export async function getFacilities(campus = '', lang = 'en') {
+    const res = await window.TripleG1D_API.getFacilities(campus, lang);
+    const data = Array.isArray(res) ? res : (res?.data ?? []);
     return data.map(toFacility);
 }
 

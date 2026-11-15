@@ -12,7 +12,8 @@ import PageStatus from '../../components/PageStatus';
 
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
-import { getBookings, cancelBooking } from '../../api/bookings';
+import { getBookings } from '../../api/bookings';
+import campusImg from '../../assets/home-campus.jpg';
 import '../../styles/home.css';
 
 export default function Home() {
@@ -48,9 +49,12 @@ export default function Home() {
     const closeCancel = useCallback(() => setBookingToCancel(null), []);
 
     const confirmCancel = async () => {
+        if (!bookingToCancel) return;
         try {
-            const cancelled = await cancelBooking(bookingToCancel);     // real API call
-            setBookings((prev) => prev.map((x) => (x.id === cancelled.id ? cancelled : x)));
+            await window.TripleG1D_API.cancelBooking(bookingToCancel.id);
+            setBookings((prev) =>
+                prev.map((x) => (x.id === bookingToCancel.id ? { ...x, status: 'cancelled' } : x))
+            );
             setBookingToCancel(null);
         } catch (err) {
             setBookingToCancel(null);
@@ -62,15 +66,19 @@ export default function Home() {
     const retry = () => { reloadUser(); reload(); };
 
     return (
-        <div className="home">
-            <Header hasUnread={user?.hasUnreadNotifications} />
+        <div className="home" style={{ '--home-img': `url(${campusImg})` }}>
+            <Header user={user} hasUnread={user?.hasUnreadNotifications} />
 
             <main className="container home__main">
                 {userLoading || loading || failed ? (
                     <PageStatus loading={userLoading || loading} error={failed} onRetry={retry} />
                 ) : (
                     <>
-                        <Greeting name={user.name} sessionCount={upcoming.length} />
+                        <Greeting
+                            name={user.name}
+                            fullName={user.fullName}
+                            sessionCount={upcoming.length}
+                        />
                         {cancelError && <p className="inline-error" role="alert">{cancelError}</p>}
                         <UpcomingBookings
                             bookings={upcoming}

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { History as HistoryIcon } from 'lucide-react';
 
 import Header from '../../components/Header';
@@ -22,12 +23,28 @@ const EMPTY_TEXT = {
 };
 
 export default function BookingsHistory() {
+    const location = useLocation();
     const { data: user } = useAsync(getCurrentUser, null);
     const { data: bookings, loading, error, reload } = useAsync(getBookings, []);
 
     const [tab, setTab] = useState('active');
     const [selected, setSelected] = useState(null);       // booking shown in the summary popup
-    const closeSummary = useCallback(() => setSelected(null), []);
+    const [initialQr, setInitialQr] = useState(null);
+    const closeSummary = useCallback(() => {
+        setSelected(null);
+        setInitialQr(null);
+    }, []);
+
+    // Automatically open summary modal with QR pass when redirected after checkout
+    useEffect(() => {
+        const newBookingId = location.state?.newBookingId;
+        if (!newBookingId || !bookings?.length) return;
+        const match = bookings.find((b) => Number(b.id) === Number(newBookingId));
+        if (match) {
+            setInitialQr(location.state?.qrCodeImage ?? null);
+            setSelected(match);
+        }
+    }, [bookings, location.state]);
 
     // split the bookings into the three groups
     const groups = useMemo(() => {
@@ -51,7 +68,7 @@ export default function BookingsHistory() {
 
     return (
         <div className="history">
-            <Header hasUnread={user?.hasUnreadNotifications} />
+            <Header user={user} hasUnread={user?.hasUnreadNotifications} />
 
             <main className="container history__main">
                 <div className="history__top">
@@ -87,7 +104,12 @@ export default function BookingsHistory() {
 
             <Footer />
 
-            <BookingSummaryModal booking={selected} user={user} onClose={closeSummary} />
+            <BookingSummaryModal
+                booking={selected}
+                user={user}
+                initialQrCode={initialQr}
+                onClose={closeSummary}
+            />
         </div>
     );
 }

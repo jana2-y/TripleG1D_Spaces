@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import AuthLayout, { Field, PasswordInput } from '../../components/AuthLayout';
+import { Mail, Lock } from 'lucide-react';
+import AuthLayout, { Field, PasswordInput, TextInput } from '../../components/AuthLayout';
 import { login } from '../../api/auth';
+import { getStoredUser } from '../../api/client';
 
 export default function Login() {
     const navigate = useNavigate();
@@ -16,8 +18,12 @@ export default function Login() {
         setBusy(true);
         setError(null);
         try {
-            await login(email.trim(), password);
-            navigate(location.state?.from?.pathname ?? '/home', { replace: true });
+            const res = await login(email.trim(), password);
+            const user = res?.user ?? getStoredUser();
+            const target = user?.role === 'COACH'
+                ? '/coach/home'
+                : (location.state?.from?.pathname ?? '/home');
+            navigate(target, { replace: true });
         } catch (err) {
             setError(err.message);
             setBusy(false);
@@ -27,16 +33,16 @@ export default function Login() {
     return (
         <AuthLayout
             title="Welcome back"
-            subtitle="Sign in to see your bookings and reserve a new slot."
+            subtitle="Log in to see your bookings and reserve a new slot."
             footer={<>New here? <Link to="/register">Create an account</Link></>}
         >
             <form className="auth__form" onSubmit={submit}>
                 {location.state?.message && <p className="auth__notice" role="status">{location.state.message}</p>}
 
                 <Field label="Email" htmlFor="login-email">
-                    <input
+                    <TextInput
                         id="login-email"
-                        className="auth-input"
+                        icon={Mail}
                         type="email"
                         autoComplete="email"
                         required
@@ -48,6 +54,7 @@ export default function Login() {
                 <Field label="Password" htmlFor="login-password">
                     <PasswordInput
                         id="login-password"
+                        icon={Lock}
                         autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}

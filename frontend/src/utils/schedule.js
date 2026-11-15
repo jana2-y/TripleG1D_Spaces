@@ -1,7 +1,7 @@
 // Everything about dates and time slots for the booking page.
 
 // ---------- dates ----------
-export const WEEK_START = 6;   // 0 = Sunday ... 6 = Saturday (weeks in Egypt start on Saturday). Change if you like.
+export const WEEK_START = 6;   // 0 = Sunday ... 6 = Saturday (weeks in Egypt start on Saturday).
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH_NAMES = [
@@ -34,7 +34,7 @@ export function getBookableMonths(today = new Date()) {
     });
 }
 
-// First and last bookable day: today ... last day of next month.
+// Advance booking window: External Guests = 2 days (48h), Students/Staff = 7 days.
 export const maxDaysAhead = (role) => (role === 'EXTERNAL_GUEST' ? 2 : 7);
 
 // First and last bookable day: today ... today + days.
@@ -53,35 +53,44 @@ export function buildMonthCells(year, month) {
     ];
 }
 
-// ---------- time slots ----------
-const FIRST_START = 9 * 60;   // first slot starts at 09:00
-const SLOT_LENGTH = 90;       // minutes
-const SLOT_COUNT = 8;         // last slot is 19:30 - 21:00
+// ---------- live time slots ----------
+export const slotLabel = (slot) => `${slot.start ?? slot.startTime} – ${slot.end ?? slot.endTime}`;
 
-const toHHMM = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-
-export const SLOTS = Array.from({ length: SLOT_COUNT }, (_, i) => ({
-    start: toHHMM(FIRST_START + i * SLOT_LENGTH),
-    end: toHHMM(FIRST_START + (i + 1) * SLOT_LENGTH),
-}));
-
-export const slotLabel = (slot) => `${slot.start} – ${slot.end}`;
-
-// Every slot of one date with its state: 'available' | 'booked' | 'passed'
-export function getSlotStatuses(iso, bookedStarts = [], now = new Date()) {
-    const isToday = iso === toISODate(now);
-    const nowHHMM = toHHMM(now.getHours() * 60 + now.getMinutes());
-
-    return SLOTS.map((slot) => {
-        if (bookedStarts.includes(slot.start)) return { slot, status: 'booked' };
-        if (isToday && slot.start <= nowHHMM) return { slot, status: 'passed' };
-        return { slot, status: 'available' };
+// Maps live backend schedules into UI slot objects with 'available' | 'booked' status
+export function getSlotStatuses(iso, liveSchedules = []) {
+    const list = Array.isArray(liveSchedules)
+        ? liveSchedules
+        : (liveSchedules?.schedules || liveSchedules?.data || []);
+    return list.map((s) => {
+        const slot = {
+            id: s.id,
+            scheduleId: s.id,
+            facilityId: s.facilityId,
+            date: s.date ? String(s.date).slice(0, 10) : iso,
+            startTime: s.startTime ?? s.start,
+            endTime: s.endTime ?? s.end,
+            start: s.startTime ?? s.start,
+            end: s.endTime ?? s.end,
+            durationHrs: s.durationHrs ?? 1.5,
+            isAvailable: Boolean(s.isAvailable),
+            blockReason: s.blockReason ?? null,
+        };
+        return {
+            slot,
+            status: slot.isAvailable ? 'available' : 'booked',
+        };
     });
 }
 
-// One date: 'past' (before today) | 'full' (nothing left to book) | 'open'
-export function getDateStatus(iso, bookedStarts = [], now = new Date(), lastISO = null) {
-    if (iso < toISODate(now) || (lastISO && iso > lastISO)) return 'past';
-    const hasFreeSlot = getSlotStatuses(iso, bookedStarts, now).some((s) => s.status === 'available');
-    return hasFreeSlot ? 'open' : 'full';
+// One date: 'past' (before today) | 'full' (known to have 0 available slots) | 'open'
+export function getDateStatus(iso, cachedSchedulesForDate = null, now = new Date()) {
+    if (iso < toISODate(now)) return 'past';
+    const list = Array.isArray(cachedSchedulesForDate)
+        ? cachedSchedulesForDate
+        : (cachedSchedulesForDate?.schedules || cachedSchedulesForDate?.data || null);
+    if (Array.isArray(list) && list.length > 0) {
+        const hasFreeSlot = list.some((s) => Boolean(s.isAvailable));
+        return hasFreeSlot ? 'open' : 'full';
+    }
+    return 'open';
 }
