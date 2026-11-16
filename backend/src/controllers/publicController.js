@@ -1,10 +1,5 @@
 const prisma = require('../config/db');
 
-<<<<<<< HEAD
-// GET /api/public/facilities?campus=GIU&lang=ar
-const getPublicFacilities = async (req, res) => {
-  try {
-=======
 const DEFAULT_FACILITIES = [
   {
     name: 'GIU Padel Court 1',
@@ -61,7 +56,6 @@ const getPublicFacilities = async (req, res) => {
       await prisma.facility.createMany({ data: DEFAULT_FACILITIES });
     }
 
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     const { campus, category, lang = 'en' } = req.query;
     const isAr = lang.toLowerCase() === 'ar';
     const filter = { isActive: true };
@@ -191,9 +185,6 @@ const seedInitialFacilities = async (req, res) => {
   }
 };
 
-<<<<<<< HEAD
-module.exports = { getPublicFacilities, updateVenueState, seedInitialFacilities };
-=======
 // POST /api/public/facilities (Admin: Create a new campus facility)
 const createFacility = async (req, res) => {
   try {
@@ -247,4 +238,3 @@ const createFacility = async (req, res) => {
 };
 
 module.exports = { getPublicFacilities, updateVenueState, seedInitialFacilities, createFacility };
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190

@@ -108,7 +108,6 @@ export default function AdminRewards() {
             <Header user={user} homePath="/admin/home" />
 
             <main className="container acct__main">
-                <Link to="/admin/home" className="coach__back"><ArrowLeft size={16} /> Back to Admin Console</Link>
 
                 <div>
                     <h1 className="acct__title">Rewards &amp; Loyalty Console</h1>

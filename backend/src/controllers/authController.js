@@ -30,13 +30,8 @@ const register = async (req, res) => {
       return res.status(400).json({ message: 'National ID or Passport number is required for External Guests.' });
     }
 
-<<<<<<< HEAD
-    if ((role === 'STUDENT' || role === 'STAFF') && !universityId) {
-      return res.status(400).json({ message: 'University ID is required for Students and Staff.' });
-=======
     if ((role === 'STUDENT' || role === 'STAFF' || role === 'COACH') && !universityId) {
       return res.status(400).json({ message: 'University ID is required for Students, Staff, and Coaches.' });
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -48,25 +43,14 @@ const register = async (req, res) => {
         passwordHash,
         role,
         campus: role === 'EXTERNAL_GUEST' ? 'GIU' : campus,
-<<<<<<< HEAD
-        universityId: universityId || null,
-        faculty: faculty || null,
-        phone: phone || null,
-        nationalId: nationalId || null,
-=======
         universityId: universityId ? String(universityId).trim() : null,
         faculty: faculty ? String(faculty).trim() : null,
         phone: phone ? String(phone).trim() : null,
         nationalId: nationalId ? String(nationalId).trim() : null,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
         universityCredit: role === 'EXTERNAL_GUEST' ? 0.00 : 1000.00,
       },
     });
 
-<<<<<<< HEAD
-    res.status(201).json({
-      message: 'Account created successfully! Please sign in.',
-=======
     const token = jwt.sign(
       { id: newUser.id, role: newUser.role, campus: newUser.campus },
       process.env.JWT_SECRET,
@@ -76,23 +60,18 @@ const register = async (req, res) => {
     res.status(201).json({
       message: 'Account created successfully! Please sign in.',
       token,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
       user: {
         id: newUser.id,
         fullName: newUser.fullName,
         email: newUser.email,
         role: newUser.role,
         campus: newUser.campus,
-<<<<<<< HEAD
-        universityCredit: newUser.universityCredit,
-=======
         universityId: newUser.universityId,
         faculty: newUser.faculty,
         phone: newUser.phone,
         universityCredit: newUser.universityCredit,
         bonusPoints: newUser.bonusPoints || 0,
         enrolledPrograms: 0,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
       },
     });
   } catch (error) {
@@ -121,13 +100,10 @@ const login = async (req, res) => {
       { expiresIn: '24h' }
     );
 
-<<<<<<< HEAD
-=======
     const enrolledPrograms = await prisma.programEnrollment.count({
       where: { userId: user.id, status: 'ACTIVE' },
     }).catch(() => 0);
 
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     res.status(200).json({
       message: 'Login successful',
       token,
@@ -138,9 +114,6 @@ const login = async (req, res) => {
         role: user.role,
         campus: user.campus,
         universityId: user.universityId,
-<<<<<<< HEAD
-        universityCredit: user.universityCredit,
-=======
         faculty: user.faculty,
         phone: user.phone,
         universityCredit: user.universityCredit,
@@ -150,7 +123,6 @@ const login = async (req, res) => {
         preferredLang: user.preferredLang,
         bonusPoints: user.bonusPoints || 0,
         enrolledPrograms,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
       },
     });
   } catch (error) {
@@ -158,15 +130,6 @@ const login = async (req, res) => {
   }
 };
 
-<<<<<<< HEAD
-// ===== 1) Add to src/controllers/authController.js (above module.exports) =====
-// GET /api/auth/me  -> fresh account data (wallet balance, penalty, ban, discount code)
-const me = async (req, res) => {
-  try {
-    if (!req.user?.id) return res.status(401).json({ message: 'Unauthorized' });
-    const u = await prisma.user.findUnique({ where: { id: req.user.id } });
-    if (!u) return res.status(404).json({ message: 'User not found' });
-=======
 // GET /api/auth/me -> fresh account data (wallet balance, penalty, ban, discount code, enrolled programs)
 const me = async (req, res) => {
   try {
@@ -178,7 +141,6 @@ const me = async (req, res) => {
       where: { userId: u.id, status: 'ACTIVE' },
     }).catch(() => 0);
 
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     res.status(200).json({
       user: {
         id: u.id,
@@ -189,29 +151,20 @@ const me = async (req, res) => {
         universityId: u.universityId,
         faculty: u.faculty,
         phone: u.phone,
-<<<<<<< HEAD
-=======
         nationalId: u.nationalId,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
         universityCredit: u.universityCredit,
         penaltyFee: u.penaltyFee,
         bannedUntil: u.bannedUntil,
         discountCode: u.discountCode,
-<<<<<<< HEAD
-=======
         preferredLang: u.preferredLang,
         bonusPoints: u.bonusPoints || 0,
         enrolledPrograms,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
       },
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load account', error: error.message });
   }
 };
-<<<<<<< HEAD
-module.exports = { register, login, me };
-=======
 
 // PATCH /api/auth/profile (Update profile details, campus, language, or password)
 const updateProfile = async (req, res) => {
@@ -296,4 +249,3 @@ const updateProfile = async (req, res) => {
 };
 
 module.exports = { register, login, me, updateProfile };
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190

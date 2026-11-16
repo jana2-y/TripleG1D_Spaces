@@ -54,6 +54,7 @@ export function claimOffer(userKey, offer, available) {
         title: offer.title,
         discountPercent: offer.discountPercent,
         pointsCost: offer.pointsCost,
+        expiresAt: offer.expiresAt ?? null,
         code: makeCode(),
         used: false,
         claimedAt: new Date().toISOString(),

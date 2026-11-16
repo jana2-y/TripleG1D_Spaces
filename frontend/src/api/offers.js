@@ -1,7 +1,7 @@
-// Offers posted by the admin. The admin page doesn't exist yet, so one sample offer
-// is returned until createOffer() has been used. Remove SEED once the backend is ready.
-const KEY = 'tripleg1d_offers';
+// Offers posted by the admin (reward items on the backend).
+import { getRewards, createRewardItem } from './rewards';
 
+// Used only if the backend can't be reached. Remove once the backend is stable.
 const SEED = [
     {
         id: 'offer-20-next',
@@ -9,32 +9,60 @@ const SEED = [
         description: 'Applies to your next booking at any venue.',
         discountPercent: 20,
         pointsCost: 75,
+        audience: 'ALL',
+        expiresAt: null,
         active: true,
     },
 ];
 
-const read = () => {
-    try {
-        const v = JSON.parse(localStorage.getItem(KEY));
-        if (Array.isArray(v)) return v;
-    } catch { /* ignore */ }
-    return SEED;
+// 'YYYY-MM-DD' counts until the end of that day
+export const isExpired = (value) => {
+    if (!value) return false;
+    const end = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T23:59:59`) : new Date(value);
+    return end.getTime() < Date.now();
 };
 
+// INTERNAL = students, staff and coaches. EXTERNAL = external users. ALL = everyone.
+export const audienceAllows = (offer, role) => {
+    const a = offer.audience ?? 'ALL';
+    if (a === 'ALL') return true;
+    if (a === 'EXTERNAL') return role === 'EXTERNAL_GUEST';
+    return role !== 'EXTERNAL_GUEST';
+};
+
+const toOffer = (i) => ({
+    id: String(i.id),
+    title: i.title,
+    description: i.description,
+    discountPercent: Number(i.rewardValue) || 0,
+    pointsCost: i.pointsCost,
+    audience: i.audience ?? 'ALL',
+    expiresAt: i.expiresAt ?? null,
+    active: i.isActive !== false,
+});
+
 export async function getOffers() {
-    return read().filter((o) => o.active !== false);
+    let list;
+    try {
+        const data = await getRewards();
+        list = (data?.items ?? []).filter((i) => i.rewardType === 'DISCOUNT_CODE').map(toOffer);
+    } catch {
+        list = SEED;
+    }
+    return list.filter((o) => o.active && !isExpired(o.expiresAt));
 }
 
-// for the future admin page
-export async function createOffer({ title, description, discountPercent, pointsCost }) {
-    const offer = {
-        id: crypto.randomUUID(),
+// used by the admin "Add Offer" page
+export async function createOffer({ title, description, discountPercent, pointsCost, audience, expiresAt }) {
+    return createRewardItem({
         title,
         description,
-        discountPercent: Number(discountPercent),
         pointsCost: Number(pointsCost),
-        active: true,
-    };
-    localStorage.setItem(KEY, JSON.stringify([offer, ...read()]));
-    return offer;
+        rewardType: 'DISCOUNT_CODE',
+        rewardValue: String(discountPercent),
+        audience,
+        expiresAt,
+        tierRequired: 'bronze',
+        stock: 100000,
+    });
 }

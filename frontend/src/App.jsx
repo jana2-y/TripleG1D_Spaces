@@ -16,9 +16,14 @@ import MyPrograms from './pages/EndUserPages/myprogams';
 import Events from './pages/EndUserPages/events';
 import CoachHome from './pages/CoachPages/coachHome';
 import AddProgram from './pages/CoachPages/addProgram';
-import AdminHome from './pages/AdminPages/adminhome';
-import AdminRewards from './pages/AdminPages/reward';
 import FacilityHome from './pages/FacilityStaffPages/facilityhome';
+import AdminHome from './pages/AdminPages/adminHome';
+import AdminRewards from './pages/AdminPages/reward';
+import AdminFacilities from './pages/AdminPages/adminFacilities';
+import AddFacility from './pages/AdminPages/addFacility';
+import AddEvent from './pages/AdminPages/addEvent';
+import AddOffer from './pages/AdminPages/addOffer';
+import AdminUsers from './pages/AdminPages/adminUsers';
 
 // where a signed-in user should land
 const homeFor = () => {
@@ -60,11 +65,19 @@ export default function App() {
             <Route path="/coach/programs/new" element={<AddProgram />} />
           </Route>
 
-          {/* Admin & Facility Staff routes */}
+          {/* Admin routes */}
           <Route path="/admin/home" element={<AdminHome />} />
           <Route path="/adminhome" element={<AdminHome />} />
+          <Route path="/admin/facilities" element={<AdminFacilities />} />
+          <Route path="/admin/facilities/new" element={<AddFacility />} />
+          <Route path="/admin/events/new" element={<AddEvent kind="EVENT" />} />
+          <Route path="/admin/tournaments/new" element={<AddEvent kind="TOURNAMENT" />} />
+          <Route path="/admin/offers/new" element={<AddOffer />} />
+          <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/rewards" element={<AdminRewards />} />
           <Route path="/reward" element={<AdminRewards />} />
+
+          {/* Facility staff routes */}
           <Route path="/facility/home" element={<FacilityHome />} />
           <Route path="/facilityhome" element={<FacilityHome />} />
         </Route>

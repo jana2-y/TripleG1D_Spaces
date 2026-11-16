@@ -135,13 +135,9 @@ const createBookingAndCheckout = async (req, res) => {
 
     // 1. Dynamic Tiered Pricing + Peak Hours Check (After 17:00 = Peak Hour)
     let basePrice = Number(schedule.facility.studentPrice);
-<<<<<<< HEAD
-    if (user.role === 'STAFF') basePrice = Number(schedule.facility.staffPrice);
-=======
     if (user.role === 'STAFF' || user.role === 'COACH' || user.role === 'FACILITY_STAFF') {
       basePrice = Number(schedule.facility.staffPrice);
     }
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     if (user.role === 'EXTERNAL_GUEST') basePrice = Number(schedule.facility.guestPrice);
 
     const startHour = parseInt(schedule.startTime.split(':')[0], 10);
@@ -159,11 +155,7 @@ const createBookingAndCheckout = async (req, res) => {
     let maintenanceFundCut = 0;
     let netFacilityRevenue = totalAmount;
 
-<<<<<<< HEAD
-    if (user.role === 'STUDENT' || user.role === 'STAFF') {
-=======
     if (user.role !== 'EXTERNAL_GUEST') {
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
       selectedGateway = 'UNIVERSITY_CREDIT';
       if (Number(user.universityCredit) < totalAmount) {
         return res.status(400).json({
@@ -342,14 +334,14 @@ const cancelBooking = async (req, res) => {
       }),
       ...(isLateCancel
         ? [
-            prisma.user.update({
-              where: { id: userId },
-              data: {
-                penaltyFee: { increment: penaltyFeeAdded },
-                bannedUntil: banDate,
-              },
-            }),
-          ]
+          prisma.user.update({
+            where: { id: userId },
+            data: {
+              penaltyFee: { increment: penaltyFeeAdded },
+              bannedUntil: banDate,
+            },
+          }),
+        ]
         : []),
     ]);
 

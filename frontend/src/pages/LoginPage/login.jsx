@@ -4,6 +4,7 @@ import { Mail, Lock } from 'lucide-react';
 import AuthLayout, { Field, PasswordInput, TextInput } from '../../components/AuthLayout';
 import { login } from '../../api/auth';
 import { getStoredUser } from '../../api/client';
+import { homeForRole } from '../../utils/homeFor';
 
 export default function Login() {
     const navigate = useNavigate();
@@ -19,14 +20,13 @@ export default function Login() {
         setError(null);
         try {
             const res = await login(email.trim(), password);
-            const user = res?.user ?? getStoredUser();
-            const target = user?.role === 'COACH'
-                ? '/coach/home'
-                : user?.role === 'ADMIN'
-                    ? '/admin/home'
-                    : user?.role === 'FACILITY_STAFF'
-                        ? '/facility/home'
-                        : (location.state?.from?.pathname ?? '/home');
+            const role = (res?.user ?? getStoredUser())?.role;
+            const home = homeForRole(role);
+
+            // go back to the page the user was trying to open only if it is not a different role's home
+            const from = location.state?.from?.pathname;
+            const target = role === 'STUDENT' || role === 'STAFF' || role === 'EXTERNAL_GUEST' ? (from ?? home) : home;
+
             navigate(target, { replace: true });
         } catch (err) {
             setError(err.message);

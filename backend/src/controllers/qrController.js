@@ -128,18 +128,6 @@ const verifyAndCheckIn = async (req, res) => {
 // POST /api/operations/sos (Emergency Help Button)
 const triggerEmergencySOS = async (req, res) => {
   try {
-<<<<<<< HEAD
-    const userId = req.user.id;
-    const { bookingId, description = 'Emergency reported by player at court.' } = req.body;
-
-    const booking = await prisma.booking.findUnique({
-      where: { id: parseInt(bookingId) },
-      include: { facility: true },
-    });
-
-    if (!booking || booking.userId !== userId) {
-      return res.status(404).json({ message: 'Active booking not found' });
-=======
     const userId = req.user?.id;
     const {
       facilityId,
@@ -178,25 +166,16 @@ const triggerEmergencySOS = async (req, res) => {
       }
       targetFacilityId = firstFac.id;
       facilityName = firstFac.name;
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     }
 
     const emergencyTask = await prisma.staffTask.create({
       data: {
-<<<<<<< HEAD
-        facilityId: booking.facilityId,
-        bookingId: booking.id,
-        taskType: 'EMERGENCY_SOS',
-        description: `🚨 URGENT SOS: ${description} at ${booking.facility.name} (Booking #${booking.id})`,
-      },
-=======
         facilityId: targetFacilityId,
         bookingId: targetBookingId,
         taskType: 'EMERGENCY_SOS',
         description: `🚨 URGENT SOS: ${descText} at ${facilityName}${targetBookingId ? ` (Booking #${targetBookingId})` : ''}${userId ? ` [User #${userId}]` : ''}`,
       },
       include: { facility: { select: { name: true, campus: true } } },
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     });
 
     res.status(201).json({
@@ -209,15 +188,6 @@ const triggerEmergencySOS = async (req, res) => {
   }
 };
 
-<<<<<<< HEAD
-// GET /api/operations/analytics (Executive Dashboard for Dr. Wassim Demo)
-const getOperationsAndFinanceDashboard = async (req, res) => {
-  try {
-    const [transactions, tasks, facilities, waitlistCount] = await Promise.all([
-      prisma.transaction.findMany({ where: { paymentStatus: 'COMPLETED' } }),
-      prisma.staffTask.findMany({
-        include: { facility: { select: { name: true, campus: true } } },
-=======
 // GET /api/operations/analytics (Executive Dashboard for Admin & Facility Staff)
 const getOperationsAndFinanceDashboard = async (req, res) => {
   try {
@@ -258,22 +228,12 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
       prisma.transaction.findMany({ where: { paymentStatus: 'COMPLETED' } }),
       prisma.staffTask.findMany({
         include: { facility: { select: { id: true, name: true, campus: true } } },
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
         orderBy: { createdAt: 'desc' },
       }),
       prisma.facility.findMany({
         select: {
           id: true,
           name: true,
-<<<<<<< HEAD
-          campus: true,
-          venueState: true,
-          hoursPlayed: true,
-          maintenanceLimit: true,
-        },
-      }),
-      prisma.waitlist.count({ where: { notified: false } }),
-=======
           category: true,
           campus: true,
           venueState: true,
@@ -301,7 +261,6 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
       prisma.user.count(),
       prisma.trainingProgram.count().catch(() => 0),
       prisma.campusEvent.count().catch(() => 0),
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     ]);
 
     const grossRevenue = transactions.reduce((sum, t) => sum + Number(t.amount), 0);
@@ -318,13 +277,6 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
       },
       operationsSummary: {
         pendingStaffTasks: tasks.filter((t) => !t.isResolved).length,
-<<<<<<< HEAD
-        emergencySosAlerts: tasks.filter((t) => t.taskType === 'EMERGENCY_SOS' && !t.isResolved).length,
-        activeWaitlistSubscriptions: waitlistCount,
-      },
-      facilityHealthTracker: facilities,
-      recentStaffTasks: tasks.slice(0, 15),
-=======
         resolvedStaffTasks: tasks.filter((t) => t.isResolved).length,
         emergencySosAlerts: tasks.filter((t) => t.taskType === 'EMERGENCY_SOS' && !t.isResolved).length,
         activeWaitlistSubscriptions: waitlistCount,
@@ -336,15 +288,12 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
       facilityHealthTracker: facilities,
       recentStaffTasks: tasks.slice(0, 30),
       recentBookings,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load operations analytics', error: error.message });
   }
 };
 
-<<<<<<< HEAD
-=======
 // POST /api/operations/tasks (Create a new staff task for a facility)
 const createStaffTask = async (req, res) => {
   try {
@@ -482,7 +431,6 @@ const updateUserAdmin = async (req, res) => {
   }
 };
 
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
 // PATCH /api/operations/tasks/:taskId/resolve (Completes task & auto-unlocks court after inspection)
 const resolveStaffTask = async (req, res) => {
   try {
@@ -521,11 +469,8 @@ module.exports = {
   triggerEmergencySOS,
   getOperationsAndFinanceDashboard,
   resolveStaffTask,
-<<<<<<< HEAD
-=======
   createStaffTask,
   getAllBookingsForOperations,
   getAllUsersAdmin,
   updateUserAdmin,
->>>>>>> 36186b61aa58e51dbeeb33fc9bfc2f021c2b5190
 };
