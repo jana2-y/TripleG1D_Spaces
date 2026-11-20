@@ -38,13 +38,21 @@ export function toBooking(b) {
 }
 
 export function toFacility(f) {
+    const photo = f.imageUrl || f.image || f.photo || null;
     return {
         id: f.id,                                   // integer, this is what the backend expects
+        name: f.name,
         label: f.name,
         where: campusLabel(f.campus),
         university: campusLabel(f.campus),
         campus: f.campus,
         category: f.category,
+        sportType: f.sportType || f.category || 'General',
+        location: f.location || campusLabel(f.campus),
+        capacity: Number(f.capacity ?? 20),
+        description: f.description || f.announcement || '',
+        image: photo,
+        imageUrl: photo,
         venueState: f.venueState,
         isOpen: f.venueState === 'OPEN',
         rules: f.rules,
@@ -52,7 +60,10 @@ export function toFacility(f) {
         studentPrice: Number(f.studentPrice),
         staffPrice: Number(f.staffPrice),
         guestPrice: Number(f.guestPrice),
-        peakSurcharge: Number(f.peakSurcharge),
+        externalPrice: Number(f.externalPrice ?? f.guestPrice),
+        peakSurcharge: Number(f.peakSurcharge ?? 50),
+        hoursPlayed: Number(f.hoursPlayed ?? 0),
+        maintenanceLimit: Number(f.maintenanceLimit ?? 50),
     };
 }
 
@@ -64,6 +75,10 @@ export function toUser(u) {
         fullName,
         name: fullName.split(' ')[0],               // "Hello Jana"
         universityCredit: Number(u.universityCredit ?? 0),
+        penaltyFee: Number(u.penaltyFee ?? 0),
+        cancellationCount: Number(u.cancellationCount ?? 0),
+        bannedUntil: u.bannedUntil ?? null,
+        bonusPoints: Number(u.bonusPoints ?? 0),
         enrolledPrograms: u.enrolledPrograms ?? 0,
         hasUnreadNotifications: Boolean(u.hasUnreadNotifications),
     };

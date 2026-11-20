@@ -2,10 +2,28 @@ const cron = require('node-cron');
 const prisma = require('./db');
 
 function initCronJobs() {
-  // 1. The 60-Second Slot Cleaner (Releases expired 5-minute holds)
+  // Startup cleanup: Clear any existing bannedUntil dates from earlier tests so no account is locked
+  prisma.user
+    .updateMany({
+      where: { bannedUntil: { not: null } },
+      data: { bannedUntil: null, penaltyFee: 0 },
+    })
+    .then((res) => {
+      if (res.count > 0) {
+        console.log(`[Startup] Cleared active bans on ${res.count} user account(s).`);
+      }
+    })
+    .catch(() => { });
+
+  // 1. The 60-Second Slot Cleaner (Releases expired 5-minute holds & lifts expired 1-day bans)
   cron.schedule('* * * * *', async () => {
     try {
       const now = new Date();
+      await prisma.user.updateMany({
+        where: { bannedUntil: { lte: now } },
+        data: { bannedUntil: null },
+      });
+
       const expiredBookings = await prisma.booking.findMany({
         where: {
           status: 'PENDING_PAYMENT',

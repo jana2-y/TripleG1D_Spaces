@@ -23,6 +23,11 @@ export default function CancelBookingModal({ booking, onClose, onConfirm }) {
 
     if (!booking) return null;
 
+    const hoursUntilStart = booking.startsAt
+        ? (new Date(booking.startsAt).getTime() - Date.now()) / (1000 * 60 * 60)
+        : 24;
+    const isLateCancel = hoursUntilStart <= 3;
+
     return (
         <div className="modal-backdrop" onClick={onClose}>
             <div
@@ -35,13 +40,18 @@ export default function CancelBookingModal({ booking, onClose, onConfirm }) {
                 <span className="modal__icon"><TriangleAlert size={34} strokeWidth={1.8} /></span>
 
                 <h2 id="cancel-title" className="modal__title">Cancel Reservation?</h2>
-                <p className="modal__text">Are you sure you want to cancel this reservation?</p>
+                <p className="modal__text">
+                    {isLateCancel
+                        ? 'This slot starts in 3 hours or less. Cancelling now will apply a 50% late-cancellation deduction.'
+                        : 'Are you sure you want to cancel this reservation? You are more than 3 hours ahead of start time and will receive a 100% refund.'}
+                </p>
 
                 <div className="modal__policy">
                     <p className="modal__policy-head"><Info size={18} strokeWidth={1.8} /> Refund &amp; Cancellation Policy</p>
                     <p className="modal__policy-body">
-                        If payment was made via any method other than cash, your refund will be returned
-                        within 48 hours directly to your TripleG1D app wallet.
+                        • <strong>More than 3 hours before start:</strong> 100% full refund returned to your wallet/credit.<br />
+                        • <strong>Within 3 hours of start:</strong> 50% late-cancellation deduction applies (50% refunded).<br />
+                        • <strong>Ban rule:</strong> No ban on your 1st–4th cancellations. Every 5th cancellation triggers a temporary <strong>1-day (24-hour) booking ban</strong>.
                     </p>
                 </div>
 

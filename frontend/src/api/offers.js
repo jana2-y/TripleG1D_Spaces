@@ -30,16 +30,19 @@ export const audienceAllows = (offer, role) => {
     return role !== 'EXTERNAL_GUEST';
 };
 
-const toOffer = (i) => ({
-    id: String(i.id),
-    title: i.title,
-    description: i.description,
-    discountPercent: Number(i.rewardValue) || 0,
-    pointsCost: i.pointsCost,
-    audience: i.audience ?? 'ALL',
-    expiresAt: i.expiresAt ?? null,
-    active: i.isActive !== false,
-});
+const toOffer = (i) => {
+    const parsedPct = Number(i.rewardValue) || (String(i.rewardValue || '').match(/\d+/) ? Number(String(i.rewardValue).match(/\d+/)[0]) : 20);
+    return {
+        id: String(i.id),
+        title: i.title,
+        description: i.description,
+        discountPercent: parsedPct,
+        pointsCost: i.pointsCost,
+        audience: i.audience ?? 'ALL',
+        expiresAt: i.expiresAt ?? null,
+        active: i.isActive !== false,
+    };
+};
 
 export async function getOffers() {
     let list;

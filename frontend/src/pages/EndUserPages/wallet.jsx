@@ -29,7 +29,7 @@ export default function Wallet() {
     const stats = useMemo(() => summarize(bookings), [bookings]);
 
     // same points as the rewards page
-    const earned = useMemo(() => rewardStatus(stats.finished).points, [stats.finished]);
+    const earned = useMemo(() => rewardStatus(stats.finished, user?.bonusPoints).points, [stats.finished, user?.bonusPoints]);
     const points = usePoints(user, earned);
 
     const [amount, setAmount] = useState('');

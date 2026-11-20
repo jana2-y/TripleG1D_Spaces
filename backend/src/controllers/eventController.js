@@ -110,6 +110,7 @@ const formatEvent = (ev, currentUserId = null) => {
     campus: ev.campus,
     venue: ev.venue,
     date: ev.date,
+    endDate: ev.endDate || ev.date,
     startTime: ev.startTime,
     endTime: ev.endTime,
     capacity: ev.capacity,
@@ -173,6 +174,7 @@ const createEvent = async (req, res) => {
       campus = 'GIU',
       venue = 'GIU Padel Court 1',
       date,
+      endDate,
       startTime = '14:00',
       endTime = '18:00',
       capacity = 32,
@@ -199,6 +201,7 @@ const createEvent = async (req, res) => {
         campus: normalizedCampus,
         venue: String(venue).trim(),
         date: String(date).slice(0, 10),
+        endDate: endDate ? String(endDate).slice(0, 10) : String(date).slice(0, 10),
         startTime: String(startTime),
         endTime: String(endTime),
         capacity: Number(capacity || 32),
@@ -284,17 +287,17 @@ const registerForEvent = async (req, res) => {
 
       const registration = existing
         ? await tx.eventRegistration.update({
-            where: { id: existing.id },
-            data: { status: 'REGISTERED', teamName: teamName || null },
-          })
+          where: { id: existing.id },
+          data: { status: 'REGISTERED', teamName: teamName || null },
+        })
         : await tx.eventRegistration.create({
-            data: {
-              userId,
-              eventId,
-              teamName: teamName ? String(teamName).trim() : null,
-              status: 'REGISTERED',
-            },
-          });
+          data: {
+            userId,
+            eventId,
+            teamName: teamName ? String(teamName).trim() : null,
+            status: 'REGISTERED',
+          },
+        });
 
       return { registration, updatedUser };
     });

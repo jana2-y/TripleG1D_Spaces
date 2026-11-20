@@ -28,7 +28,8 @@ const app = express();
 
 // Global Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '25mb' }));
+app.use(express.urlencoded({ extended: true, limit: '25mb' }));
 app.use(requestAuditLogger);
 app.use(securityAndRateLimiter);
 app.use((req, _res, next) => {
@@ -62,7 +63,15 @@ if (fs.existsSync(frontendPath)) {
 // MODULE 1: PUBLIC CONTENT & DYNAMIC VENUE STATES
 // ============================================================================
 app.get('/api/public/facilities', publicController.getPublicFacilities);
+app.get('/api/admin/facilities', publicController.getPublicFacilities);
 app.post('/api/public/facilities', publicController.createFacility);
+app.post('/api/admin/facilities', publicController.createFacility);
+app.patch('/api/public/facilities/:id', publicController.updateFacility);
+app.put('/api/public/facilities/:id', publicController.updateFacility);
+app.patch('/api/admin/facilities/:id', publicController.updateFacility);
+app.put('/api/admin/facilities/:id', publicController.updateFacility);
+app.delete('/api/public/facilities/:id', publicController.deleteFacility);
+app.delete('/api/admin/facilities/:id', publicController.deleteFacility);
 app.patch('/api/public/facilities/:id/state', publicController.updateVenueState);
 app.post('/api/public/seed', publicController.seedInitialFacilities);
 

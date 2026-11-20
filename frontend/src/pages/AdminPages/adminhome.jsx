@@ -24,7 +24,8 @@ const ACTIONS = [
 
 const LINKS = [
     { to: '/admin/users', title: 'Registered Users', text: 'Students, staff, external users and coaches', Icon: Users },
-    { to: '/admin/facilities', title: 'Manage Facilities', text: 'Open, close or reserve for events', Icon: SlidersHorizontal },
+    { to: '/admin/facilities', title: 'Manage Facilities', text: 'Add, edit, delete, open, close or reserve facilities', Icon: SlidersHorizontal },
+    { to: '/admin/rewards', title: 'Rewards & Loyalty Console', text: 'Manage catalog rewards, redemptions and member grants', Icon: Gift },
 ];
 
 function NavCard({ to, title, text, Icon }) {

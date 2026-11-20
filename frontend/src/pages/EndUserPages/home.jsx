@@ -25,6 +25,7 @@ export default function Home() {
     const [bookingToCancel, setBookingToCancel] = useState(null);
     const [bookingToView, setBookingToView] = useState(null);
     const [cancelError, setCancelError] = useState(null);
+    const [cancelNotice, setCancelNotice] = useState(null);
 
     // re-check every minute so finished bookings disappear by themselves
     const [now, setNow] = useState(() => Date.now());
@@ -45,17 +46,19 @@ export default function Home() {
     const handleView = (b) => setBookingToView(b);
     const closeView = useCallback(() => setBookingToView(null), []);
     const handleReschedule = (b) => navigate(`/booking?reschedule=${b.id}`);
-    const handleCancel = (b) => { setCancelError(null); setBookingToCancel(b); };
+    const handleCancel = (b) => { setCancelError(null); setCancelNotice(null); setBookingToCancel(b); };
     const closeCancel = useCallback(() => setBookingToCancel(null), []);
 
     const confirmCancel = async () => {
         if (!bookingToCancel) return;
         try {
-            await window.TripleG1D_API.cancelBooking(bookingToCancel.id);
+            const res = await window.TripleG1D_API.cancelBooking(bookingToCancel.id);
             setBookings((prev) =>
                 prev.map((x) => (x.id === bookingToCancel.id ? { ...x, status: 'cancelled' } : x))
             );
             setBookingToCancel(null);
+            setCancelNotice(res?.message || 'Booking cancelled.');
+            reloadUser();
         } catch (err) {
             setBookingToCancel(null);
             setCancelError(err.message);
@@ -79,6 +82,7 @@ export default function Home() {
                             fullName={user.fullName}
                             sessionCount={upcoming.length}
                         />
+                        {cancelNotice && <p className="auth__notice" role="status">{cancelNotice}</p>}
                         {cancelError && <p className="inline-error" role="alert">{cancelError}</p>}
                         <UpcomingBookings
                             bookings={upcoming}

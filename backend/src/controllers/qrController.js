@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const QRCode = require('qrcode');
 const prisma = require('../config/db');
+const { formatFacilityRecord } = require('./publicController');
 
 // Helper: Generate HMAC-SHA256 Digital Signature so QR Passes cannot be forged
 const createHmacSignature = (bookingId, userId, scheduleId) => {
@@ -231,20 +232,7 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
         orderBy: { createdAt: 'desc' },
       }),
       prisma.facility.findMany({
-        select: {
-          id: true,
-          name: true,
-          category: true,
-          campus: true,
-          venueState: true,
-          announcement: true,
-          studentPrice: true,
-          staffPrice: true,
-          guestPrice: true,
-          peakSurcharge: true,
-          hoursPlayed: true,
-          maintenanceLimit: true,
-        },
+        where: { isActive: true },
         orderBy: { id: 'asc' },
       }),
       prisma.waitlist.count({ where: { notified: false } }),
@@ -285,7 +273,7 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
         totalEvents,
         totalBookings: recentBookings.length,
       },
-      facilityHealthTracker: facilities,
+      facilityHealthTracker: facilities.map((f) => formatFacilityRecord(f)),
       recentStaffTasks: tasks.slice(0, 30),
       recentBookings,
     });
@@ -362,8 +350,10 @@ const getAllUsersAdmin = async (req, res) => {
         universityId: true,
         faculty: true,
         phone: true,
+        nationalId: true,
         universityCredit: true,
         penaltyFee: true,
+        cancellationCount: true,
         bannedUntil: true,
         discountCode: true,
         bonusPoints: true,
@@ -392,9 +382,16 @@ const updateUserAdmin = async (req, res) => {
   try {
     const userId = parseInt(req.params.userId, 10);
     const {
+      fullName,
+      phone,
+      faculty,
+      campus,
+      universityId,
+      nationalId,
       universityCredit,
       addCredit,
       penaltyFee,
+      cancellationCount,
       clearBan,
       discountCode,
       bonusPoints,
@@ -403,12 +400,22 @@ const updateUserAdmin = async (req, res) => {
     } = req.body;
 
     const data = {};
+    if (fullName !== undefined && String(fullName).trim()) data.fullName = String(fullName).trim();
+    if (phone !== undefined) data.phone = phone ? String(phone).trim() : null;
+    if (faculty !== undefined) data.faculty = faculty ? String(faculty).trim() : null;
+    if (campus && ['GIU', 'GUC', 'BERLIN'].includes(String(campus).toUpperCase())) {
+      data.campus = String(campus).toUpperCase();
+    }
+    if (universityId !== undefined) data.universityId = universityId ? String(universityId).trim() : null;
+    if (nationalId !== undefined) data.nationalId = nationalId ? String(nationalId).trim() : null;
     if (universityCredit !== undefined) data.universityCredit = Number(universityCredit);
     if (addCredit !== undefined) data.universityCredit = { increment: Number(addCredit) };
     if (penaltyFee !== undefined) data.penaltyFee = Number(penaltyFee);
+    if (cancellationCount !== undefined) data.cancellationCount = Number(cancellationCount);
     if (clearBan) {
       data.bannedUntil = null;
       data.penaltyFee = 0;
+      data.cancellationCount = 0;
     }
     if (discountCode !== undefined) data.discountCode = discountCode ? String(discountCode).trim() : null;
     if (bonusPoints !== undefined) data.bonusPoints = Number(bonusPoints);

@@ -107,10 +107,10 @@ const getRewardsDashboard = async (req, res) => {
       computeUserPoints(userId),
       userId
         ? prisma.rewardRedemption.findMany({
-            where: { userId: Number(userId) },
-            include: { rewardItem: true },
-            orderBy: { redeemedAt: 'desc' },
-          })
+          where: { userId: Number(userId) },
+          include: { rewardItem: true },
+          orderBy: { redeemedAt: 'desc' },
+        })
         : [],
       prisma.rewardRedemption.findMany({
         include: {
@@ -217,7 +217,7 @@ const redeemReward = async (req, res) => {
   }
 };
 
-// POST /api/rewards/items (Admin creates a new reward item)
+// POST /api/rewards/items (Admin creates a new reward item / offer)
 const createRewardItem = async (req, res) => {
   try {
     const {
@@ -225,8 +225,10 @@ const createRewardItem = async (req, res) => {
       description,
       pointsCost = 100,
       rewardType = 'DISCOUNT_CODE',
-      rewardValue = 'REWARD-20',
+      rewardValue = '20',
       tierRequired = 'bronze',
+      audience = 'ALL',
+      expiresAt = null,
       stock = 100,
     } = req.body;
 
@@ -242,6 +244,8 @@ const createRewardItem = async (req, res) => {
         rewardType: String(rewardType).toUpperCase(),
         rewardValue: rewardValue ? String(rewardValue).trim() : null,
         tierRequired: String(tierRequired).toLowerCase(),
+        audience: audience ? String(audience).toUpperCase() : 'ALL',
+        expiresAt: expiresAt ? String(expiresAt).trim() : null,
         stock: Number(stock || 100),
         isActive: true,
       },
@@ -260,7 +264,7 @@ const createRewardItem = async (req, res) => {
 const updateRewardItem = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { title, description, pointsCost, rewardType, rewardValue, tierRequired, stock, isActive } = req.body;
+    const { title, description, pointsCost, rewardType, rewardValue, tierRequired, audience, expiresAt, stock, isActive } = req.body;
 
     const data = {};
     if (title !== undefined) data.title = String(title).trim();
@@ -269,6 +273,8 @@ const updateRewardItem = async (req, res) => {
     if (rewardType !== undefined) data.rewardType = String(rewardType).toUpperCase();
     if (rewardValue !== undefined) data.rewardValue = String(rewardValue);
     if (tierRequired !== undefined) data.tierRequired = String(tierRequired).toLowerCase();
+    if (audience !== undefined) data.audience = audience ? String(audience).toUpperCase() : 'ALL';
+    if (expiresAt !== undefined) data.expiresAt = expiresAt ? String(expiresAt).trim() : null;
     if (stock !== undefined) data.stock = Number(stock);
     if (isActive !== undefined) data.isActive = Boolean(isActive);
 

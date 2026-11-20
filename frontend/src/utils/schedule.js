@@ -34,11 +34,11 @@ export function getBookableMonths(today = new Date()) {
     });
 }
 
-// Advance booking window: External Guests = 2 days (48h), Students/Staff = 7 days.
-export const maxDaysAhead = (role) => (role === 'EXTERNAL_GUEST' ? 2 : 7);
+// Advance booking window: All user roles can book up to 30 days (1 full month) in advance.
+export const maxDaysAhead = () => 30;
 
-// First and last bookable day: today ... today + days.
-export function getBookingWindow(days = 7, today = new Date()) {
+// First and last bookable day: today ... today + 30 days (1 full month).
+export function getBookingWindow(days = 30, today = new Date()) {
     const last = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
     return { from: toISODate(today), to: toISODate(last) };
 }
@@ -82,9 +82,10 @@ export function getSlotStatuses(iso, liveSchedules = []) {
     });
 }
 
-// One date: 'past' (before today) | 'full' (known to have 0 available slots) | 'open'
-export function getDateStatus(iso, cachedSchedulesForDate = null, now = new Date()) {
-    if (iso < toISODate(now)) return 'past';
+// One date: 'past' (before today or beyond the 30-day 1-month window) | 'full' (known to have 0 available slots) | 'open'
+export function getDateStatus(iso, cachedSchedulesForDate = null, now = new Date(), daysAhead = 30) {
+    const { from, to } = getBookingWindow(daysAhead, now);
+    if (iso < from || iso > to) return 'past';
     const list = Array.isArray(cachedSchedulesForDate)
         ? cachedSchedulesForDate
         : (cachedSchedulesForDate?.schedules || cachedSchedulesForDate?.data || null);

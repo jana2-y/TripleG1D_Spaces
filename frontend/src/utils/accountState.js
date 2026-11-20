@@ -27,8 +27,8 @@ export const TIERS = [
     { key: 'gold', name: 'Gold', min: 750 },
 ];
 
-export function rewardStatus(finishedSessions) {
-    const points = finishedSessions * POINTS_PER_SESSION;
+export function rewardStatus(finishedSessions, bonusPoints = 0) {
+    const points = finishedSessions * POINTS_PER_SESSION + Number(bonusPoints || 0);
     const index = TIERS.reduce((best, t, i) => (points >= t.min ? i : best), 0);
     const current = TIERS[index];
     const next = TIERS[index + 1] ?? null;

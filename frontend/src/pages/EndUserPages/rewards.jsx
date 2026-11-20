@@ -21,7 +21,7 @@ export default function Rewards() {
     const { data: offers, loading: offersLoading, error: offersError, reload: reloadOffers } = useAsync(getOffers, []);
 
     const stats = useMemo(() => summarize(bookings), [bookings]);
-    const reward = useMemo(() => rewardStatus(stats.finished), [stats.finished]);
+    const reward = useMemo(() => rewardStatus(stats.finished, user?.bonusPoints), [stats.finished, user?.bonusPoints]);
     const points = usePoints(user, reward.points);
 
     // only offers meant for this user, and codes that have not expired

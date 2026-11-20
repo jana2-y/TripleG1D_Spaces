@@ -1,11 +1,11 @@
 import { ShieldCheck, Check } from 'lucide-react';
 
 const RULES = [
+    'All user roles can view schedules and book slots up to 30 days (1 full month) in advance.',
     'Appropriate athletic footwear required (molded cleats / non-marking shoes only; no metal studs).',
     'Check-in via digital QR code required at turnstiles 15 minutes prior for security clearance.',
     'No outside glass or food on turf / indoor courts. Pressurized stainless steel water canteens permitted.',
-    'Maximum squad allowance: up to 18 active players plus 2 coaching staff per pitch reservation.',
-    '100% refund available for cancellations made at least 24 hours in advance via the member portal wallet.',
+    '100% refund for cancellations made more than 3 hours before slot start time; cancellations within 3 hours incur a 50% deduction, and every 5 cancellations result in a 1-day booking ban.',
 ];
 
 export default function GuidelinesCard() {

@@ -28,6 +28,14 @@ export async function createFacility(facilityData) {
     return await window.TripleG1D_API.createFacility(facilityData);
 }
 
+export async function updateFacility(facilityId, facilityData) {
+    return await window.TripleG1D_API.updateFacility(facilityId, facilityData);
+}
+
+export async function deleteFacility(facilityId) {
+    return await window.TripleG1D_API.deleteFacility(facilityId);
+}
+
 export async function blockTournament(data) {
     return await window.TripleG1D_API.blockTournament(data);
 }

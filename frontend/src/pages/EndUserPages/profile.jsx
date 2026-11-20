@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     Mail, Hash, MapPin, Phone, GraduationCap, LogOut, Wallet, Gift, TriangleAlert,
-    User, Users, Contact, Lock, Pencil,
+    User, Users, Contact, Lock, Pencil, ShieldCheck, Wrench,
 } from 'lucide-react';
 
 import Header from '../../components/Header';
@@ -27,7 +27,14 @@ import { campusLabel } from '../../api/adapters';
 import { summarize, rewardStatus } from '../../utils/accountState';
 import '../../styles/account.css';
 
-const ROLE_LABELS = { STUDENT: 'Student', STAFF: 'Staff', COACH: 'Coach', EXTERNAL_GUEST: 'External user', ADMIN: 'Admin' };
+const ROLE_LABELS = {
+    STUDENT: 'Student',
+    STAFF: 'Staff',
+    COACH: 'Coach',
+    EXTERNAL_GUEST: 'External user',
+    FACILITY_STAFF: 'Facility Staff',
+    ADMIN: 'Admin',
+};
 
 const initials = (name = '') =>
     name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';

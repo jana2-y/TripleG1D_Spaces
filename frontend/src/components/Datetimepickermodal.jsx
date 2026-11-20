@@ -14,6 +14,8 @@ import '../styles/picker.css';
 export default function DateTimePickerModal({ facility, value, onSelect, onClose }) {
     const closeRef = useRef(null);
 
+    const user = useMemo(() => getStoredUser(), []);
+    const daysLimit = useMemo(() => maxDaysAhead(user?.role), [user?.role]);
     const now = useMemo(() => new Date(), []);          // fixed while the popup is open
     const todayISO = toISODate(now);
     const months = useMemo(() => getBookableMonths(now), [now]);
@@ -146,7 +148,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                                         {buildMonthCells(year, month).map((iso, i) => {
                                             if (!iso) return <span key={`blank-${i}`} />;
 
-                                            const status = getDateStatus(iso, schedulesByDate[iso], now);   // 'open' | 'full' | 'past'
+                                            const status = getDateStatus(iso, schedulesByDate[iso], now, daysLimit);   // 'open' | 'full' | 'past'
                                             const selected = iso === pickedDate;
                                             return (
                                                 <button

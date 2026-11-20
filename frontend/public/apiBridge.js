@@ -175,10 +175,31 @@ const TripleG1D_API = (() => {
     },
 
     async createFacility(facilityData) {
+      const photo = facilityData.imageUrl || facilityData.image || facilityData.photo || null;
       return await request('/public/facilities', 'POST', {
         ...facilityData,
         campus: translateCampus(facilityData.campus),
+        ...(photo ? { imageUrl: photo, image: photo } : {}),
       });
+    },
+
+    async updateFacility(facilityId, facilityData = {}) {
+      const id = typeof facilityId === 'object' && facilityId !== null ? facilityId.id : facilityId;
+      const payload = { ...facilityData };
+      if (payload.campus) payload.campus = translateCampus(payload.campus);
+      if (payload.image !== undefined && payload.imageUrl === undefined) {
+        payload.imageUrl = payload.image;
+      }
+      return await request(`/public/facilities/${id}`, 'PATCH', payload);
+    },
+
+    async editFacility(facilityId, facilityData = {}) {
+      return await this.updateFacility(facilityId, facilityData);
+    },
+
+    async deleteFacility(facilityId) {
+      const id = typeof facilityId === 'object' && facilityId !== null ? facilityId.id : facilityId;
+      return await request(`/public/facilities/${id}`, 'DELETE');
     },
 
     async updateVenueState(facilityId, venueState, announcement = '') {
@@ -301,7 +322,12 @@ const TripleG1D_API = (() => {
 
     async cancelBooking(bookingId) {
       const id = typeof bookingId === 'object' && bookingId !== null ? bookingId.id : bookingId;
-      return await request(`/bookings/${id}/cancel`, 'DELETE');
+      const res = await request(`/bookings/${id}/cancel`, 'DELETE');
+      const user = getCurrentUser();
+      if (user && res?.user) {
+        saveSession(null, { ...user, ...res.user });
+      }
+      return res;
     },
 
     // --- MODULE 5: QR CODE TICKET, CHECK-IN, SOS, TASKS & ANALYTICS ---

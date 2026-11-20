@@ -84,7 +84,7 @@ const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    let user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
@@ -92,6 +92,13 @@ const login = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.passwordHash);
     if (!isMatch) {
       return res.status(401).json({ message: 'Invalid email or password' });
+    }
+
+    if (user.bannedUntil && new Date(user.bannedUntil) <= new Date()) {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { bannedUntil: null },
+      });
     }
 
     const token = jwt.sign(
@@ -116,8 +123,10 @@ const login = async (req, res) => {
         universityId: user.universityId,
         faculty: user.faculty,
         phone: user.phone,
+        nationalId: user.nationalId,
         universityCredit: user.universityCredit,
         penaltyFee: user.penaltyFee,
+        cancellationCount: user.cancellationCount || 0,
         bannedUntil: user.bannedUntil,
         discountCode: user.discountCode,
         preferredLang: user.preferredLang,
@@ -134,8 +143,15 @@ const login = async (req, res) => {
 const me = async (req, res) => {
   try {
     if (!req.user?.id) return res.status(401).json({ message: 'Unauthorized' });
-    const u = await prisma.user.findUnique({ where: { id: Number(req.user.id) } });
+    let u = await prisma.user.findUnique({ where: { id: Number(req.user.id) } });
     if (!u) return res.status(404).json({ message: 'User not found' });
+
+    if (u.bannedUntil && new Date(u.bannedUntil) <= new Date()) {
+      u = await prisma.user.update({
+        where: { id: u.id },
+        data: { bannedUntil: null },
+      });
+    }
 
     const enrolledPrograms = await prisma.programEnrollment.count({
       where: { userId: u.id, status: 'ACTIVE' },
@@ -154,6 +170,7 @@ const me = async (req, res) => {
         nationalId: u.nationalId,
         universityCredit: u.universityCredit,
         penaltyFee: u.penaltyFee,
+        cancellationCount: u.cancellationCount || 0,
         bannedUntil: u.bannedUntil,
         discountCode: u.discountCode,
         preferredLang: u.preferredLang,

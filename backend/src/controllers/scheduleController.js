@@ -1,6 +1,6 @@
 const prisma = require('../config/db');
 
-// 1. Get schedules for a facility & date (Auto-generates slots if none exist for that date!)
+// 1. Get schedules for a facility & date (Auto-generates slots for any date within the 30-day / 1-month window for all roles!)
 exports.getFacilitySchedules = async (req, res, next) => {
   try {
     const facilityId = parseInt(req.params.facilityId, 10);
@@ -10,7 +10,7 @@ exports.getFacilitySchedules = async (req, res, next) => {
 
     const { date } = req.query;
 
-    // Normalize target date to YYYY-MM-DD UTC midnight
+    // Normalize target date to YYYY-MM-DD UTC midnight (unlocked up to 30 days / 1 month in advance for all roles)
     let targetDateObj;
     if (date) {
       const cleanDateStr = String(date).split('T')[0];
@@ -80,6 +80,7 @@ exports.getFacilitySchedules = async (req, res, next) => {
     res.status(200).json({
       facilityId,
       date: startOfDay.toISOString().split('T')[0],
+      bookingWindowDays: 30,
       totalSlots: schedules.length,
       schedules,
     });

@@ -39,7 +39,7 @@ const KEYWORDS = [
     ['labs', ['laborator', 'lab']],
     ['study', ['study', 'library']],
     ['lecture', ['lecture', 'exam']],
-    ['events', ['event']],
+    ['events', ['event', 'hall', 'innovation', 'conference']],
     ['work', ['work']],
     ['print', ['print', 'stationery']],
     ['music', ['theater', 'theatre', 'music', 'studio']],
