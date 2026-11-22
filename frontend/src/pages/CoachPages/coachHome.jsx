@@ -8,7 +8,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { getMyPrograms } from '../../api/programs';
 import { money, programTotals, isCompleted } from '../../utils/programs';
-import campusImg from '../../assets/home-campus.jpg';
+import campusImg from '../../assets/image.png';
 import '../../styles/home.css';
 import '../../styles/coach.css';
 
