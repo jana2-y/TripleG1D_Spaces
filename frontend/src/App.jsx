@@ -16,6 +16,11 @@ import MyPrograms from './pages/EndUserPages/myprogams';
 import Events from './pages/EndUserPages/events';
 import CoachHome from './pages/CoachPages/coachHome';
 import AddProgram from './pages/CoachPages/addProgram';
+import CoachMyPrograms from './pages/CoachPages/myPrograms';
+import ProgramDetails from './pages/CoachPages/programDetails';
+import ProgramStudents from './pages/CoachPages/programStudents';
+import Schedule from './pages/CoachPages/schedule';
+import CoachProfile from './pages/CoachPages/coachProfile';
 import FacilityHome from './pages/FacilityStaffPages/facilityhome';
 import AdminHome from './pages/AdminPages/adminHome';
 import AdminRewards from './pages/AdminPages/reward';
@@ -34,6 +39,9 @@ const homeFor = () => {
   return '/home';
 };
 
+// coaches get their own profile page, everyone else keeps the normal one
+const ProfileRoute = () => (String(getStoredUser()?.role).toUpperCase() === 'COACH' ? <CoachProfile /> : <Profile />);
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -49,7 +57,7 @@ export default function App() {
           <Route path="/home" element={<Home />} />
           <Route path="/past-bookings" element={<BookingsHistory />} />
           <Route path="/booking" element={<Booking />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route path="/profile" element={<ProfileRoute />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/wallet" element={<Wallet />} />
           <Route path="/rewards" element={<Rewards />} />
@@ -62,7 +70,12 @@ export default function App() {
           <Route element={<RequireCoach />}>
             <Route path="/coach/home" element={<CoachHome />} />
             <Route path="/coachhome" element={<CoachHome />} />
+            <Route path="/coach/programs" element={<CoachMyPrograms />} />
             <Route path="/coach/programs/new" element={<AddProgram />} />
+            <Route path="/coach/programs/:id" element={<ProgramDetails />} />
+            <Route path="/coach/programs/:id/students" element={<ProgramStudents />} />
+            <Route path="/coach/schedule" element={<Schedule />} />
+            <Route path="/coach/profile" element={<CoachProfile />} />
           </Route>
 
           {/* Admin routes */}

@@ -6,9 +6,9 @@
     overflow: hidden;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-top: .3rem solid var(--maroon);
+    border-top: .3rem solid var(--gold);
     border-radius: 1.4rem;
-    box-shadow: 0 24px 60px rgba(37, 22, 26, .25);
+    box-shadow: 0 24px 60px rgba(17, 17, 17, .25);
     animation: modal-pop .18s ease-out;
 }
 
@@ -112,7 +112,7 @@
 }
 
 .day--today {
-    box-shadow: inset 0 0 0 1.5px var(--maroon);
+    box-shadow: inset 0 0 0 1.5px var(--red);
 }
 
 .day--past {
@@ -121,7 +121,7 @@
 }
 
 .day--full {
-    background: #f3ece6;
+    background: #EFEADF;
     color: #b6a89f;
     text-decoration: line-through;
     cursor: not-allowed;
@@ -130,7 +130,7 @@
 .day--selected,
 .day--selected:hover {
     background: var(--maroon);
-    color: #fff;
+    color: var(--gold);
 }
 
 .legend {
@@ -164,13 +164,13 @@
 }
 
 .legend__swatch--full {
-    background: #f3ece6;
+    background: #EFEADF;
 }
 
 /* ----- times ----- */
 .picker__times {
     padding: 1rem;
-    background: #fbf3e8;
+    background: #FAF5E8;
     border: 1px solid var(--border);
     border-radius: 1rem;
     align-self: start;
@@ -218,13 +218,13 @@
 
 .slot--available:hover {
     background: var(--rose);
-    border-color: #f1b9bf;
+    border-color: #C9A24A;
 }
 
 .slot--booked,
 .slot--passed {
-    background: #f3ece6;
-    border-color: #ebe1d8;
+    background: #EFEADF;
+    border-color: #E6E0D2;
     color: #a99b92;
     cursor: not-allowed;
 }
@@ -238,7 +238,7 @@
 .slot--selected:hover {
     background: var(--maroon);
     border-color: var(--maroon);
-    color: #fff;
+    color: var(--gold);
 }
 
 /* ----- footer ----- */

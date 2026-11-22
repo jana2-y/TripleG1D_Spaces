@@ -47,7 +47,7 @@
 .adm-note svg {
     flex-shrink: 0;
     margin-top: .1rem;
-    color: var(--maroon);
+    color: var(--red);
 }
 
 /* facility rows */
@@ -69,7 +69,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 1rem;
-    box-shadow: 0 4px 14px rgba(122, 17, 40, .05);
+    box-shadow: 0 4px 14px rgba(17, 17, 17, .05);
 }
 
 .adm-fac__body {
@@ -142,7 +142,7 @@
 .adm-seg__btn--on,
 .adm-seg__btn--on:disabled {
     background: var(--maroon);
-    color: #fff;
+    color: var(--gold);
     cursor: default;
 }
 
@@ -189,7 +189,7 @@
 .adm-tab--on:hover {
     background: var(--maroon);
     border-color: var(--maroon);
-    color: #fff;
+    color: var(--gold);
 }
 
 .adm-search {

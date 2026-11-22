@@ -44,7 +44,7 @@
 
     background-color: var(--maroon-dark);
     background-image:
-        linear-gradient(rgba(94, 12, 30, 0.78), rgba(94, 12, 30, 0.78)),
+        linear-gradient(rgba(17, 17, 17, 0.78), rgba(17, 17, 17, 0.78)),
         var(--brand-img);
     background-size: cover;
     background-position: center;
@@ -55,6 +55,7 @@
     font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -.03em;
+    color: var(--gold);
 }
 
 /* tagline is only used on phones */
@@ -106,7 +107,7 @@
 .auth__slot small {
     font-size: .75rem;
     font-weight: 600;
-    color: #ffd6da;
+    color: #E8D3A0;
 }
 
 .auth__slot--taken {
@@ -200,13 +201,13 @@
 }
 
 .auth-input:hover {
-    border-color: #d9c9bc;
+    border-color: #D9CDAE;
 }
 
 .auth-input:focus {
     outline: none;
     border-color: var(--maroon);
-    box-shadow: 0 0 0 3px rgba(122, 17, 40, .12);
+    box-shadow: 0 0 0 3px rgba(201, 162, 74, .3);
 }
 
 .auth-password {
@@ -247,12 +248,12 @@
     color: #fff;
     font-size: 1rem;
     font-weight: 700;
-    box-shadow: 0 8px 18px rgba(122, 17, 40, .22);
+    box-shadow: 0 8px 18px rgba(17, 17, 17, .22);
     transition: background .15s, transform .15s;
 }
 
 .auth__submit:hover:not(:disabled) {
-    background: var(--maroon-dark);
+    background: var(--red);
 }
 
 .auth__submit:active:not(:disabled) {
@@ -275,7 +276,7 @@
 
 .auth__error {
     background: var(--rose);
-    border: 1px solid #f5d6d3;
+    border: 1px solid #e3b8be;
     color: var(--rose-text);
 }
 
@@ -294,7 +295,7 @@
 
 .auth__switch a {
     font-weight: 600;
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .auth__switch a:hover {
@@ -382,7 +383,7 @@
 
         background-color: var(--maroon-dark);
         background-image:
-            linear-gradient(rgba(94, 12, 30, 0.68), rgba(94, 12, 30, 0.68)),
+            linear-gradient(rgba(17, 17, 17, 0.68), rgba(17, 17, 17, 0.68)),
             var(--brand-img);
         background-size: cover;
         background-position: center;
@@ -636,7 +637,7 @@
 
 .auth-dd--open .auth-dd__btn {
     border-color: var(--maroon);
-    box-shadow: 0 0 0 3px rgba(122, 17, 40, .12);
+    box-shadow: 0 0 0 3px rgba(201, 162, 74, .3);
 }
 
 .auth-dd__menu {
@@ -651,7 +652,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: .85rem;
-    box-shadow: 0 16px 32px rgba(37, 22, 26, .16);
+    box-shadow: 0 16px 32px rgba(17, 17, 17, .16);
     animation: auth-dd-in .14s ease-out;
 }
 
@@ -686,7 +687,7 @@
 
 .auth-dd__opt[aria-selected="true"] {
     font-weight: 700;
-    color: var(--maroon);
+    color: var(--red);
 }
 
 /* phones: slightly tighter */

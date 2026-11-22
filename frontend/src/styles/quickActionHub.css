@@ -1,7 +1,7 @@
 .hub {
     margin-top: 0;
     padding: 1.3rem 1.4rem 1.5rem;
-    background: #f9f4ee;
+    background: #FAF5E8;
     border: 1px solid var(--border);
     border-radius: 1.4rem;
 }
@@ -17,7 +17,7 @@
 }
 
 .hub__title svg {
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .hub__grid {
@@ -49,7 +49,8 @@
 
 .hub-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(122, 17, 40, .08);
+    box-shadow: 0 8px 20px rgba(17, 17, 17, .08);
+    border-color: var(--gold);
 }
 
 .hub-card__body {
@@ -76,27 +77,27 @@
     width: 3.4rem;
     height: 3.4rem;
     border-radius: .8rem;
-    background: var(--sand);
-    color: var(--maroon);
+    background: var(--maroon);
+    color: var(--gold);
 }
 
 .hub-card__icon--sm {
     width: 2.9rem;
     height: 2.9rem;
-    background: var(--rose);
+    background: var(--maroon);
 }
 
 .hub-card__icon--glass {
-    background: rgba(255, 255, 255, .16);
-    color: #fff;
+    background: var(--gold);
+    color: var(--maroon);
 }
 
 /* Book NOW */
 .hub-card--book {
-    background: linear-gradient(135deg, #7a1128 0%, #94203a 100%);
+    background: linear-gradient(135deg, #1f1f23 0%, #2e2e34 100%);
     border-color: transparent;
     color: #fff;
-    box-shadow: 0 8px 18px rgba(122, 17, 40, .25);
+    box-shadow: 0 8px 18px rgba(17, 17, 17, .25);
 }
 
 .hub-card--book p {
@@ -114,10 +115,11 @@
     flex-shrink: 0;
     padding: .55rem 1.1rem;
     border-radius: 999px;
-    background: rgba(255, 255, 255, .2);
+    background: var(--gold);
     font-weight: 600;
     font-size: .9rem;
     white-space: nowrap;
+    color: var(--maroon);
 }
 
 /* My Programs */

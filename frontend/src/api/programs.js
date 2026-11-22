@@ -31,3 +31,28 @@ export async function enrollInProgram(programId, paymentMethod = null) {
 export async function unenrollFromProgram(programId) {
     return await window.TripleG1D_API.unenrollProgram(programId);
 }
+
+// Students enrolled in one of the coach's programs.
+// Tries the method names a backend wrapper would most likely use.
+export async function getProgramStudents(programId) {
+    const api = window.TripleG1D_API;
+    const call = api.getProgramStudents ?? api.getProgramEnrollments ?? api.getEnrolledStudents;
+
+    if (!call) {
+        throw new Error('The backend has no "students of a program" method yet. Add getProgramStudents to TripleG1D_API.');
+    }
+
+    const res = await call.call(api, programId);
+    const list = Array.isArray(res) ? res : (res?.data ?? []);
+
+    // accept different field names and nested user objects
+    return list.map((s, i) => {
+        const u = s.student ?? s.user ?? s;
+        return {
+            id: u.id ?? s.id ?? i,
+            fullName: u.fullName ?? u.name ?? '',
+            phone: u.phone ?? u.phoneNumber ?? u.mobile ?? '',
+            email: u.email ?? '',
+        };
+    });
+}

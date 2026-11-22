@@ -16,6 +16,6 @@
 }
 
 .greeting__sub strong {
-    color: var(--maroon);
+    color: var(--red);
     font-weight: 600;
 }

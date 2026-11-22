@@ -36,9 +36,9 @@
     height: 22rem;
     pointer-events: none;
 
-    /* burgundy tint on top of the photo (change the .35 / .55 to adjust) */
+    /* black-to-red tint on the photo only (change the .6 / .5 to adjust) */
     background-image:
-        linear-gradient(rgba(122, 17, 40, .35), rgba(94, 12, 30, .55)),
+        linear-gradient(135deg, rgba(31, 31, 35, .6), rgba(166, 25, 46, .5)),
         var(--home-img);
     background-size: cover;
     background-position: center 35%;

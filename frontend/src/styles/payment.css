@@ -9,7 +9,7 @@
     place-items: center;
     padding: 1rem;
     overflow-y: auto;
-    background: rgba(58, 12, 24, .45);
+    background: rgba(17, 17, 17, .45);
     backdrop-filter: blur(3px);
     animation: pay-fade .15s ease-out;
 }
@@ -18,7 +18,7 @@
     width: min(100%, 27rem);
     background: var(--surface, #fff);
     border-radius: 1.1rem;
-    box-shadow: 0 24px 60px rgba(58, 12, 24, .3);
+    box-shadow: 0 24px 60px rgba(17, 17, 17, .3);
     overflow: visible;
     /* lets the dropdown menu overflow */
     outline: none;
@@ -32,7 +32,7 @@
     gap: .75rem;
     padding: 1.1rem 1.4rem;
     border-radius: 1.1rem 1.1rem 0 0;
-    background: linear-gradient(180deg, #fdf5f5, var(--surface, #fff));
+    background: linear-gradient(180deg, #FAF5E8, var(--surface, #fff));
 }
 
 .pay-modal__badge {
@@ -41,8 +41,8 @@
     width: 2.2rem;
     height: 2.2rem;
     border-radius: 50%;
-    background: #f3dcd8;
-    color: var(--maroon, #7a1128);
+    background: var(--maroon);
+    color: var(--gold);
 }
 
 .pay-modal__title {
@@ -50,7 +50,7 @@
     font-size: 1.45rem;
     font-weight: 700;
     letter-spacing: -.02em;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
 }
 
 .pay-modal__close {
@@ -60,14 +60,14 @@
     height: 1.9rem;
     border: 0;
     border-radius: 50%;
-    background: #f3e9df;
-    color: var(--maroon-dark, #4a0a18);
+    background: #F5EEDC;
+    color: var(--maroon-dark, #121214);
     cursor: pointer;
     transition: background .15s;
 }
 
 .pay-modal__close:hover {
-    background: #ebdccd;
+    background: #EBE0C4;
 }
 
 /* ----- dropdown ----- */
@@ -75,7 +75,7 @@
     position: relative;
     z-index: 2;
     padding: .8rem 1.4rem;
-    background: #fbf3e8;
+    background: #FAF5E8;
 }
 
 .pay-select {
@@ -94,7 +94,7 @@
     font: inherit;
     font-size: .95rem;
     font-weight: 500;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
     text-align: left;
     cursor: pointer;
     transition: border-color .15s;
@@ -102,11 +102,11 @@
 
 .pay-select__btn:hover,
 .pay-select__btn[aria-expanded='true'] {
-    border-color: var(--maroon, #7a1128);
+    border-color: var(--maroon, #1f1f23);
 }
 
 .pay-select__btn svg:first-child {
-    color: var(--maroon, #7a1128);
+    color: var(--maroon, #1f1f23);
     flex-shrink: 0;
 }
 
@@ -133,7 +133,7 @@
     background: #fff;
     border: 1px solid var(--border, #e8dccf);
     border-radius: .75rem;
-    box-shadow: 0 14px 34px rgba(58, 12, 24, .18);
+    box-shadow: 0 14px 34px rgba(17, 17, 17, .18);
 }
 
 .pay-select__opt {
@@ -143,12 +143,12 @@
     padding: .65rem .75rem;
     border-radius: .5rem;
     font-size: .9rem;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
     cursor: pointer;
 }
 
 .pay-select__opt svg {
-    color: var(--maroon, #7a1128);
+    color: var(--maroon, #1f1f23);
     flex-shrink: 0;
 }
 
@@ -158,7 +158,7 @@
 }
 
 .pay-select__opt.is-active {
-    background: #fbf3e8;
+    background: #FAF5E8;
 }
 
 .pay-select__opt[aria-selected='true'] {
@@ -190,12 +190,12 @@
     font-size: .8rem;
     font-weight: 600;
     letter-spacing: .02em;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
 }
 
 .pay-field__error {
     font-size: .75rem;
-    color: var(--rose-text, #b3261e);
+    color: var(--rose-text, #A6192E);
 }
 
 .pay-input {
@@ -203,10 +203,10 @@
     padding: .8rem .9rem;
     border: 1px solid transparent;
     border-radius: .55rem;
-    background: #fbf3e8;
+    background: #FAF5E8;
     font: inherit;
     font-size: .95rem;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
     transition: border-color .15s, background .15s;
 }
 
@@ -216,7 +216,7 @@
 
 .pay-input:focus {
     outline: none;
-    border-color: var(--maroon, #7a1128);
+    border-color: var(--maroon, #1f1f23);
     background: #fff;
 }
 
@@ -249,8 +249,8 @@
     justify-content: space-between;
     padding: .9rem 1rem;
     border-radius: .7rem;
-    background: #fbf3e8;
-    color: var(--maroon, #7a1128);
+    background: #FAF5E8;
+    color: var(--maroon, #1f1f23);
 }
 
 .pay-balance__label {
@@ -266,7 +266,7 @@
     font-size: 1.6rem;
     font-weight: 800;
     letter-spacing: -.02em;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
 }
 
 .pay-notice {
@@ -290,8 +290,8 @@
 }
 
 .pay-notice--bad {
-    background: #fdd9dc;
-    color: var(--rose-text, #b3261e);
+    background: #f8ebed;
+    color: var(--rose-text, #A6192E);
 }
 
 /* mobile wallet chips */
@@ -309,19 +309,19 @@
     font: inherit;
     font-size: .78rem;
     font-weight: 600;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
     cursor: pointer;
     transition: background .15s, color .15s, border-color .15s;
 }
 
 .pay-chip:hover {
-    border-color: var(--maroon, #7a1128);
+    border-color: var(--maroon, #1f1f23);
 }
 
 .pay-chip.is-on {
-    background: var(--maroon, #7a1128);
-    border-color: var(--maroon, #7a1128);
-    color: #fff;
+    background: var(--maroon);
+    border-color: var(--maroon);
+    color: var(--gold);
 }
 
 /* cash */
@@ -331,13 +331,13 @@
     gap: .5rem .7rem;
     padding: 1rem;
     border-radius: .7rem;
-    background: #f6f0e8;
-    color: var(--maroon-dark, #4a0a18);
+    background: #FAF5E8;
+    color: var(--maroon-dark, #121214);
 }
 
 .pay-info>svg {
     margin-top: .15rem;
-    color: var(--maroon, #7a1128);
+    color: var(--maroon, #1f1f23);
 }
 
 .pay-info p {
@@ -367,7 +367,7 @@
     gap: 1rem;
     padding: 1rem 1.4rem;
     border-radius: 0 0 1.1rem 1.1rem;
-    background: #fbf3e8;
+    background: #FAF5E8;
 }
 
 .pay-modal__total-label {
@@ -383,7 +383,7 @@
     font-size: 1.5rem;
     font-weight: 800;
     letter-spacing: -.02em;
-    color: var(--maroon-dark, #4a0a18);
+    color: var(--maroon-dark, #121214);
 }
 
 .pay-modal__pay {
@@ -394,7 +394,7 @@
     padding: .85rem 1.5rem;
     border: 0;
     border-radius: .6rem;
-    background: var(--maroon-dark, #4a0a18);
+    background: var(--maroon-dark, #121214);
     font: inherit;
     font-size: .9rem;
     font-weight: 700;
@@ -404,7 +404,7 @@
 }
 
 .pay-modal__pay:hover:not(:disabled) {
-    background: var(--maroon, #7a1128);
+    background: var(--maroon, #1f1f23);
 }
 
 .pay-modal__pay:active:not(:disabled) {
@@ -419,7 +419,7 @@
 /* focus + motion */
 .pay-modal button:focus-visible,
 .pay-select__btn:focus-visible {
-    outline: 2px solid var(--maroon, #7a1128);
+    outline: 2px solid var(--maroon, #1f1f23);
     outline-offset: 2px;
 }
 

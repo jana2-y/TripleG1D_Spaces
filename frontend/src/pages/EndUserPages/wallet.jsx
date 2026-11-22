@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wallet as WalletIcon, Receipt, Info, Gift, Coins } from 'lucide-react';
+import { Wallet as WalletIcon, Receipt, Gift } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
@@ -15,6 +15,7 @@ import { POINTS_PER_EGP } from '../../api/points';
 import { getBookingState } from '../../utils/bookingState';
 import { realBookings, summarize, formatDay, rewardStatus } from '../../utils/accountState';
 import '../../styles/account.css';
+
 export default function Wallet() {
     const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
     const { data: bookings, loading, error, reload } = useAsync(getBookings, []);
@@ -34,7 +35,14 @@ export default function Wallet() {
 
     const [amount, setAmount] = useState('');
     const [redeemError, setRedeemError] = useState(null);
-    const [redeemOk, setRedeemOk] = useState(null);
+    const [redeemOk, setRedeemOk] = useState(null);   // { text, at }
+
+    // the success message disappears after 3 seconds
+    useEffect(() => {
+        if (!redeemOk) return;
+        const id = setTimeout(() => setRedeemOk(null), 3000);
+        return () => clearTimeout(id);
+    }, [redeemOk]);
 
     const isGuest = user?.role === 'EXTERNAL_GUEST';
     const baseCredit = isGuest ? 0 : Number(user?.universityCredit || 0);
@@ -52,7 +60,7 @@ export default function Wallet() {
         try {
             const egp = points.redeem(entered);
             setRedeemError(null);
-            setRedeemOk(`${entered} points redeemed. ${egp.toFixed(2)} EGP was added to your balance.`);
+            setRedeemOk({ text: `${entered} points redeemed. ${egp.toFixed(2)} EGP was added to your balance.`, at: Date.now() });
             setAmount('');
         } catch (err) {
             setRedeemError(err.message);
@@ -63,7 +71,7 @@ export default function Wallet() {
     const retry = () => { reloadUser(); reload(); };
 
     return (
-        <div className="acct">
+        <div className="acct acct--fit">
             <Header user={user} />
 
             <main className="container acct__main">
@@ -98,20 +106,9 @@ export default function Wallet() {
                             </div>
                         </section>
 
-                        <p className="acct-note">
-                            <Info size={16} strokeWidth={1.8} />
-                            {isGuest
-                                ? 'External users pay by card (Paymob or Stripe) at checkout. Redeemed points are added to your wallet balance.'
-                                : 'Students and staff pay with university credit, which is issued by the university. Redeemed points are added on top of it.'}
-                        </p>
-
                         {/* ----- redeem points ----- */}
                         <section className="card">
                             <h2 className="acct-card__title">Redeem points</h2>
-                            <p className="redeem__rate">
-                                <Coins size={16} strokeWidth={1.8} />
-                                {POINTS_PER_EGP * 25} points = 25.00 EGP ({POINTS_PER_EGP} points = 1 EGP)
-                            </p>
 
                             <form className="redeem" onSubmit={redeem}>
                                 <Field label="Points to redeem" htmlFor="redeem-points">
@@ -142,10 +139,10 @@ export default function Wallet() {
                             </button>
 
                             {redeemError && <p className="auth__error" role="alert">{redeemError}</p>}
-                            {redeemOk && <p className="auth__notice" role="status">{redeemOk}</p>}
+                            {redeemOk && <p className="auth__notice" role="status">{redeemOk.text}</p>}
                         </section>
 
-                        <section className="card">
+                        <section className="card acct-fill">
                             <h2 className="acct-card__title">Payment history</h2>
 
                             {payments.length === 0 ? (
@@ -154,7 +151,7 @@ export default function Wallet() {
                                     <Link to="/booking" className="btn btn--maroon">Book a session</Link>
                                 </div>
                             ) : (
-                                <ul className="acct-list">
+                                <ul className="acct-list acct-scroll">
                                     {payments.map((b) => {
                                         const cancelled = getBookingState(b) === 'cancelled';
                                         return (

@@ -8,12 +8,19 @@ import NotificationsDrawer from './NotificationsDrawer';
 import '../styles/header.css';
 import '../styles/notification.css';
 
-// 4 icons: Wallet, Rewards and Profile are pages; the bell opens the notifications sidebar.
+// roles that do not have a wallet or rewards
+const NO_WALLET_ROLES = ['COACH', 'ADMIN'];
+
+// Wallet, Rewards and Profile are pages; the bell opens the notifications sidebar.
 // The logo goes to the home page of the signed-in role (coach, admin, facility staff or user).
 export default function Header({ user: propUser = null, homePath = null }) {
     const currentUser = propUser ?? getStoredUser();
+    const role = currentUser?.role ?? getStoredUser()?.role;
     const displayName = currentUser?.fullName ?? currentUser?.name ?? null;
-    const homeTo = homePath ?? homeForRole(currentUser?.role ?? getStoredUser()?.role);
+    const homeTo = homePath ?? homeForRole(role);
+    const showWalletAndRewards = !NO_WALLET_ROLES.includes(role);
+    // coaches have their own profile page
+    const profileTo = role === 'COACH' ? '/coach/profile' : '/profile';
 
     const [open, setOpen] = useState(false);
     const { items, readIds, unreadCount, markRead, markAllRead, reload } = useNotifications(currentUser);
@@ -31,9 +38,11 @@ export default function Header({ user: propUser = null, homePath = null }) {
                     <Link to={homeTo} className="header__logo">TripleG1D</Link>
 
                     <nav className="header__actions" aria-label="Quick links" style={{ alignItems: 'center' }}>
-                        <NavLink to="/wallet" aria-label="Wallet" title="Wallet" className={({ isActive }) => iconClass(false, isActive)}>
-                            <Wallet size={18} strokeWidth={1.8} />
-                        </NavLink>
+                        {showWalletAndRewards && (
+                            <NavLink to="/wallet" aria-label="Wallet" title="Wallet" className={({ isActive }) => iconClass(false, isActive)}>
+                                <Wallet size={18} strokeWidth={1.8} />
+                            </NavLink>
+                        )}
 
                         <button
                             type="button"
@@ -47,12 +56,14 @@ export default function Header({ user: propUser = null, homePath = null }) {
                             {unreadCount > 0 && <span className="icon-btn__dot" />}
                         </button>
 
-                        <NavLink to="/rewards" aria-label="Rewards" title="Rewards" className={({ isActive }) => iconClass(false, isActive)}>
-                            <Gift size={18} strokeWidth={1.8} />
-                        </NavLink>
+                        {showWalletAndRewards && (
+                            <NavLink to="/rewards" aria-label="Rewards" title="Rewards" className={({ isActive }) => iconClass(false, isActive)}>
+                                <Gift size={18} strokeWidth={1.8} />
+                            </NavLink>
+                        )}
 
                         <NavLink
-                            to="/profile"
+                            to={profileTo}
                             aria-label={displayName ? `Profile (${displayName})` : 'Profile'}
                             title={displayName ? `Profile (${displayName})` : 'Profile'}
                             className={({ isActive }) => iconClass(true, isActive)}

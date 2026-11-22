@@ -19,7 +19,7 @@
 .pass-pill {
     padding: .25rem .75rem;
     border-radius: 999px;
-    background: var(--rose);
+    background: var(--gold);
     color: var(--maroon);
     font-size: .75rem;
     font-weight: 500;
@@ -50,7 +50,7 @@
     border: 1px solid var(--border);
     border-radius: 1.1rem;
     overflow: hidden;
-    box-shadow: 0 4px 14px rgba(122, 17, 40, .05);
+    box-shadow: 0 4px 14px rgba(17, 17, 17, .05);
 }
 
 .booking-card__top {
@@ -98,7 +98,7 @@
 }
 
 .time-pill svg {
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .chip {
@@ -107,7 +107,7 @@
     gap: .3rem;
     padding: .15rem .45rem;
     border-radius: .35rem;
-    background: var(--rose);
+    background: var(--gold);
     color: var(--maroon);
     font-size: .65rem;
     font-weight: 700;
@@ -118,14 +118,14 @@
     width: .35rem;
     height: .35rem;
     border-radius: 50%;
-    background: var(--maroon);
+    background: var(--red);
 }
 
 .booking-card__actions {
     display: grid;
     gap: .5rem;
     padding: .8rem 1.1rem 1rem;
-    background: #f9f4ee;
+    background: #FAF5E8;
     border-top: 1px solid var(--border);
 }
 
@@ -187,14 +187,14 @@
     border-radius: 50%;
     border: 1px solid var(--border);
     background: var(--surface);
-    color: var(--maroon);
-    box-shadow: 0 4px 14px rgba(122, 17, 40, .22);
+    color: var(--red);
+    box-shadow: 0 4px 14px rgba(17, 17, 17, .22);
     transition: background .15s, color .15s;
 }
 
 .carousel-btn:hover {
     background: var(--maroon);
-    color: #fff;
+    color: var(--gold);
 }
 
 .carousel-btn--left {

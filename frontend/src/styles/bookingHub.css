@@ -70,8 +70,8 @@
 .bk-campus__pill--on:hover {
     background: var(--maroon);
     border-color: var(--maroon);
-    color: #fff;
-    box-shadow: 0 8px 18px rgba(122, 17, 40, .22);
+    color: var(--gold);
+    box-shadow: 0 8px 18px rgba(17, 17, 17, .22);
 }
 
 /* category cards */
@@ -90,7 +90,7 @@
     border: 1px solid var(--border);
     border-radius: 1.1rem;
     background: var(--surface);
-    box-shadow: 0 4px 14px rgba(122, 17, 40, .05);
+    box-shadow: 0 4px 14px rgba(17, 17, 17, .05);
     text-align: left;
     color: var(--text);
     transition: transform .15s, box-shadow .15s, border-color .15s, background .15s;
@@ -98,8 +98,8 @@
 
 .bk-item:hover {
     transform: translateY(-1px);
-    border-color: #d9c9bc;
-    box-shadow: 0 8px 20px rgba(122, 17, 40, .1);
+    border-color: var(--gold);
+    box-shadow: 0 8px 20px rgba(17, 17, 17, .1);
 }
 
 /* the category that is pressed */
@@ -107,11 +107,11 @@
 .bk-item--on:hover {
     border-color: var(--maroon);
     background: var(--rose);
-    box-shadow: 0 0 0 2px var(--maroon), 0 8px 20px rgba(122, 17, 40, .14);
+    box-shadow: 0 0 0 2px var(--maroon), 0 8px 20px rgba(17, 17, 17, .14);
 }
 
 .bk-item--on .bk-item__icon {
-    background: var(--maroon);
+    background: var(--red);
     color: #fff;
 }
 
@@ -122,8 +122,8 @@
     width: 3.4rem;
     height: 3.4rem;
     border-radius: 1rem;
-    background: linear-gradient(135deg, #f7d9dc, #f2c9ce);
-    color: var(--maroon);
+    background: var(--maroon);
+    color: var(--gold);
     transition: background .15s, color .15s;
 }
 
@@ -166,7 +166,7 @@
     border: 1px solid var(--border);
     border-radius: 1.1rem;
     background: var(--surface);
-    box-shadow: 0 4px 14px rgba(122, 17, 40, .05);
+    box-shadow: 0 4px 14px rgba(17, 17, 17, .05);
     text-align: left;
     color: var(--text);
     transition: transform .15s, box-shadow .15s;
@@ -174,7 +174,8 @@
 
 .bk-fac:hover {
     transform: translateY(-2px);
-    box-shadow: 0 10px 24px rgba(122, 17, 40, .12);
+    box-shadow: 0 10px 24px rgba(201, 162, 74, .3);
+    border-color: var(--gold);
 }
 
 .bk-fac__img {
@@ -223,7 +224,7 @@
 
 .bk-fac__body b {
     font-size: .95rem;
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .bk-empty {
@@ -244,7 +245,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--maroon);
+    color: var(--red);
     font-size: .88rem;
     font-weight: 600;
 }
@@ -304,7 +305,7 @@
 }
 
 .bk-detail__where svg {
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .bk-detail__desc {
@@ -339,7 +340,7 @@
     font-size: 2rem;
     font-weight: 800;
     letter-spacing: -.03em;
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .bk-detail__pay {

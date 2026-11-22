@@ -13,7 +13,7 @@ import PageStatus from '../../components/PageStatus';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { getBookings } from '../../api/bookings';
-import campusImg from '../../assets/home-campus.jpg';
+import campusImg from '../../assets/image.png';
 import '../../styles/home.css';
 
 export default function Home() {

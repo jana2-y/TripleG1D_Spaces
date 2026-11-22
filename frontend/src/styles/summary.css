@@ -3,9 +3,9 @@
     padding: 1.4rem 1.4rem 1.2rem;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-top: .3rem solid var(--maroon);
+    border-top: .3rem solid var(--gold);
     border-radius: 1.4rem;
-    box-shadow: 0 24px 60px rgba(37, 22, 26, .25);
+    box-shadow: 0 24px 60px rgba(17, 17, 17, .25);
     animation: modal-pop .18s ease-out;
 }
 
@@ -19,7 +19,7 @@
     gap: .35rem;
     padding: .2rem .6rem;
     border-radius: 999px;
-    background: var(--rose);
+    background: var(--gold);
     color: var(--maroon);
     font-size: .62rem;
     font-weight: 700;
@@ -56,7 +56,7 @@
     justify-content: space-between;
     gap: 1rem;
     padding: .75rem 0;
-    border-bottom: 1px solid #f0e7de;
+    border-bottom: 1px solid #EDE6D3;
 }
 
 .summary__row:last-child {
@@ -76,7 +76,7 @@
 }
 
 .summary__row dt svg {
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .summary__row dd {
@@ -91,7 +91,7 @@
     padding: .2rem .6rem;
     border-radius: .4rem;
     background: var(--maroon);
-    color: #fff;
+    color: var(--gold);
     font-size: .75rem;
     font-weight: 600;
 }
@@ -104,7 +104,7 @@
 .summary__price strong {
     font-size: 1.1rem;
     font-weight: 700;
-    color: var(--maroon);
+    color: var(--red);
 }
 
 .summary__price small {
