@@ -12,7 +12,7 @@ import { usePoints } from '../../hooks/usePoints';
 import { getCurrentUser } from '../../api/users';
 import { getBookings } from '../../api/bookings';
 import { getOffers, isExpired, audienceAllows } from '../../api/offers';
-import { summarize, rewardStatus, TIERS, POINTS_PER_SESSION } from '../../utils/accountState';
+import { summarize, rewardStatus, POINTS_PER_SESSION } from '../../utils/accountState';
 import '../../styles/account.css';
 
 export default function Rewards() {
@@ -74,7 +74,6 @@ export default function Rewards() {
                                     <p className="reward-hero__label">Your points</p>
                                     <p className="reward-hero__points">{points.available}</p>
                                 </div>
-                                <span className={`reward-tier reward-tier--${reward.current.key}`}>{reward.current.name}</span>
                             </div>
 
                             <p className="reward-hero__hint">
@@ -82,21 +81,6 @@ export default function Rewards() {
                                 {points.spent > 0 && <> · {points.spent} used</>}
                             </p>
 
-                            <div
-                                className="reward-bar"
-                                role="progressbar"
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={Math.round(reward.progress * 100)}
-                                aria-label="Progress to next tier"
-                            >
-                                <i style={{ width: `${Math.round(reward.progress * 100)}%` }} />
-                            </div>
-                            <p className="reward-hero__hint">
-                                {reward.next
-                                    ? `${reward.toNext} more points to reach ${reward.next.name} (${Math.ceil(reward.toNext / POINTS_PER_SESSION)} more sessions).`
-                                    : 'You have reached the highest tier.'}
-                            </p>
                         </section>
 
                         {/* ----- offers posted by the admin ----- */}
@@ -137,65 +121,44 @@ export default function Rewards() {
                             )}
                         </section>
 
-                        <div className="acct-grid">
-                            <section className="card">
-                                <h2 className="acct-card__title">Tiers</h2>
-                                <ul className="acct-list">
-                                    {TIERS.map((t) => {
-                                        const reached = reward.points >= t.min;
-                                        return (
-                                            <li key={t.key} className={`acct-row ${reached ? '' : 'acct-row--locked'}`}>
-                                                <span className="acct-row__icon">{reached ? <Check size={18} strokeWidth={2.2} /> : <Gift size={18} strokeWidth={1.8} />}</span>
-                                                <div className="acct-row__body">
-                                                    <strong>{t.name}</strong>
-                                                    <small>{t.min === 0 ? 'Starting tier' : `${t.min} points (${t.min / POINTS_PER_SESSION} completed sessions)`}</small>
-                                                </div>
-                                                <div className="acct-row__end"><small>{reached ? 'Reached' : 'Locked'}</small></div>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
-                            </section>
+                        <section className="card">
+                            <h2 className="acct-card__title">Your codes</h2>
 
-                            <section className="card">
-                                <h2 className="acct-card__title">Your codes</h2>
-
-                                {liveClaims.length === 0 && !user?.discountCode ? (
-                                    <div className="acct-empty">
-                                        <p>No codes yet.</p>
-                                        <small>Claim an offer above, or book a session to earn more points.</small>
-                                        <Link to="/booking" className="btn btn--maroon">Book a session</Link>
-                                    </div>
-                                ) : (
-                                    <div className="code-list">
-                                        {liveClaims.map((c) => (
-                                            <div key={c.code} className={`code-item${c.used ? ' code-item--used' : ''}`}>
-                                                <Ticket size={20} strokeWidth={1.8} />
-                                                <div>
-                                                    <strong>{c.code}</strong>
-                                                    <small>{c.title} · {c.used ? 'Used' : 'One-time use'}</small>
-                                                </div>
-                                                {!c.used && (
-                                                    <button type="button" className="acct-edit" onClick={() => copy(c.code)}>
-                                                        <Copy size={13} strokeWidth={2} /> {copied === c.code ? 'Copied' : 'Copy'}
-                                                    </button>
-                                                )}
+                            {liveClaims.length === 0 && !user?.discountCode ? (
+                                <div className="acct-empty">
+                                    <p>No codes yet.</p>
+                                    <small>Claim an offer above, or book a session to earn more points.</small>
+                                    <Link to="/booking" className="btn btn--maroon">Book a session</Link>
+                                </div>
+                            ) : (
+                                <div className="code-list">
+                                    {liveClaims.map((c) => (
+                                        <div key={c.code} className={`code-item${c.used ? ' code-item--used' : ''}`}>
+                                            <Ticket size={20} strokeWidth={1.8} />
+                                            <div>
+                                                <strong>{c.code}</strong>
+                                                <small>{c.title} · {c.used ? 'Used' : 'One-time use'}</small>
                                             </div>
-                                        ))}
+                                            {!c.used && (
+                                                <button type="button" className="acct-edit" onClick={() => copy(c.code)}>
+                                                    <Copy size={13} strokeWidth={2} /> {copied === c.code ? 'Copied' : 'Copy'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
 
-                                        {user?.discountCode && (
-                                            <div className="code-item">
-                                                <Ticket size={20} strokeWidth={1.8} />
-                                                <div>
-                                                    <strong>{user.discountCode}</strong>
-                                                    <small>20% off your next booking before 17:00. Applied automatically at checkout.</small>
-                                                </div>
+                                    {user?.discountCode && (
+                                        <div className="code-item">
+                                            <Ticket size={20} strokeWidth={1.8} />
+                                            <div>
+                                                <strong>{user.discountCode}</strong>
+                                                <small>20% off your next booking before 17:00. Applied automatically at checkout.</small>
                                             </div>
-                                        )}
-                                    </div>
-                                )}
-                            </section>
-                        </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </section>
                     </>
                 )}
             </main>

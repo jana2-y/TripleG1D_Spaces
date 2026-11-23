@@ -9,9 +9,8 @@ import ImageUpload from '../../components/ImageUpload';
 import { Field, TextInput, SelectInput } from '../../components/AuthLayout';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
-import { getOperationsAnalytics } from '../../api/operations';
 import { getEvents, createEvent, deleteEvent } from '../../api/events';
-import { CAMPUSES } from '../../utils/campusCategories';
+import { CampusPicker } from '../../components/CampusCategoryPicker';
 import '../../styles/account.css';
 import '../../styles/coach.css';
 import '../../styles/admin.css';
@@ -33,6 +32,9 @@ const SPORTS = [
     { value: 'OTHER', label: 'Other' },
 ];
 
+// exact locations an event can take place in
+const EVENT_LOCATIONS = ['Panorama', 'M.0.31', 'M.014', 'S.017'];
+
 // kind = 'EVENT' or 'TOURNAMENT'
 export default function AddEvent({ kind = 'EVENT' }) {
     const navigate = useNavigate();
@@ -41,13 +43,13 @@ export default function AddEvent({ kind = 'EVENT' }) {
     const options = isTournament ? SPORTS : EVENT_TYPES;
 
     const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
-    const { data: ops, loading, error, reload } = useAsync(getOperationsAnalytics, null);
     const { data: allEvents, reload: reloadEvents } = useAsync(getEvents, []);
 
     const [image, setImage] = useState('');
     const [form, setForm] = useState({
         title: '', description: '', category: '', campus: 'GIU', venue: '',
         startDate: '', endDate: '', startTime: '', endTime: '', capacity: '',
+        isFree: false, studentCost: '', externalCost: '',
     });
     const [busy, setBusy] = useState(false);
     const [deletingId, setDeletingId] = useState(null);
@@ -56,8 +58,11 @@ export default function AddEvent({ kind = 'EVENT' }) {
 
     const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-    // suggestions for the location field: the facilities of the chosen campus
-    const venues = (ops?.facilityHealthTracker ?? []).filter((f) => f.campus === form.campus);
+    // free events: the cost fields are blocked and cleared
+    const toggleFree = (e) => {
+        const isFree = e.target.checked;
+        setForm((f) => ({ ...f, isFree, ...(isFree ? { studentCost: '', externalCost: '' } : {}) }));
+    };
 
     const existingList = useMemo(() => {
         return (allEvents ?? []).filter((ev) =>
@@ -78,6 +83,15 @@ export default function AddEvent({ kind = 'EVENT' }) {
         }
         if (Number(form.capacity) < 1) return setFormError('Capacity must be at least 1.');
 
+        const studentCost = form.isFree ? 0 : Number(form.studentCost);
+        const externalCost = form.isFree ? 0 : Number(form.externalCost);
+        if (!form.isFree) {
+            if (!(studentCost >= 0) || !(externalCost >= 0)) return setFormError('The cost cannot be negative.');
+            if (studentCost === 0 && externalCost === 0) {
+                return setFormError(`Enter a cost, or tick "This ${noun.toLowerCase()} is free".`);
+            }
+        }
+
         const label = options.find((o) => o.value === form.category)?.label ?? '';
 
         setBusy(true);
@@ -94,6 +108,10 @@ export default function AddEvent({ kind = 'EVENT' }) {
                 startTime: form.startTime,
                 endTime: form.endTime,
                 capacity: Number(form.capacity),
+                isFree: form.isFree,
+                studentPrice: studentCost,
+                staffPrice: studentCost,
+                externalPrice: externalCost,
                 image,
             });
             navigate('/admin/home', { replace: true, state: { message: `${noun} "${form.title.trim()}" was published.` } });
@@ -118,8 +136,8 @@ export default function AddEvent({ kind = 'EVENT' }) {
         }
     };
 
-    const failed = userError || error;
-    const retry = () => { reloadUser(); reload(); reloadEvents(); };
+    const failed = userError;
+    const retry = () => { reloadUser(); reloadEvents(); };
 
     return (
         <div className="acct adm">
@@ -131,8 +149,8 @@ export default function AddEvent({ kind = 'EVENT' }) {
                     <p className="acct__sub">Fill in the details. Once you publish it, users will see it on the events page.</p>
                 </div>
 
-                {userLoading || loading || failed ? (
-                    <PageStatus loading={userLoading || loading} error={failed} onRetry={retry} />
+                {userLoading || failed ? (
+                    <PageStatus loading={userLoading} error={failed} onRetry={retry} />
                 ) : (
                     <>
                         {notice && (
@@ -140,6 +158,11 @@ export default function AddEvent({ kind = 'EVENT' }) {
                                 <CheckCircle2 size={18} /> {notice}
                             </p>
                         )}
+
+                        <CampusPicker
+                            campus={form.campus}
+                            onCampus={(v) => setForm((f) => ({ ...f, campus: v }))}
+                        />
 
                         <form className="adm-form" onSubmit={submit}>
                             <section className="coach-card">
@@ -178,17 +201,15 @@ export default function AddEvent({ kind = 'EVENT' }) {
                             <section className="coach-card">
                                 <h2>Location</h2>
                                 <div className="coach-grid">
-                                    <Field label="Campus" htmlFor="e-campus">
-                                        <SelectInput id="e-campus" value={form.campus} onChange={set('campus')}>
-                                            {CAMPUSES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                                        </SelectInput>
-                                    </Field>
-
                                     <Field label="Exact location" htmlFor="e-venue">
-                                        <TextInput id="e-venue" list="e-venue-list" required value={form.venue} onChange={set('venue')} />
-                                        <datalist id="e-venue-list">
-                                            {venues.map((v) => <option key={v.id} value={v.name} />)}
-                                        </datalist>
+                                        {isTournament ? (
+                                            <TextInput id="e-venue" required value={form.venue} onChange={set('venue')} />
+                                        ) : (
+                                            <SelectInput id="e-venue" required value={form.venue} onChange={set('venue')}>
+                                                <option value="">Select a location</option>
+                                                {EVENT_LOCATIONS.map((l) => <option key={l} value={l}>{l}</option>)}
+                                            </SelectInput>
+                                        )}
                                     </Field>
                                 </div>
                             </section>
@@ -208,6 +229,26 @@ export default function AddEvent({ kind = 'EVENT' }) {
                                     </Field>
                                     <Field label="End time" htmlFor="e-et">
                                         <TextInput id="e-et" type="time" required value={form.endTime} onChange={set('endTime')} />
+                                    </Field>
+                                </div>
+                            </section>
+
+                            <section className="coach-card">
+                                <h2>Cost (EGP)</h2>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: '.55rem', fontWeight: 600, marginBottom: '1rem', cursor: 'pointer' }}>
+                                    <input type="checkbox" checked={form.isFree} onChange={toggleFree} />
+                                    This {noun.toLowerCase()} is free
+                                </label>
+                                <div className="coach-grid">
+                                    <Field label="Cost per student & staff" htmlFor="e-cost-s">
+                                        <TextInput id="e-cost-s" type="number" min="0" step="0.01"
+                                            required={!form.isFree} disabled={form.isFree}
+                                            value={form.studentCost} onChange={set('studentCost')} />
+                                    </Field>
+                                    <Field label="Cost per external user" htmlFor="e-cost-x">
+                                        <TextInput id="e-cost-x" type="number" min="0" step="0.01"
+                                            required={!form.isFree} disabled={form.isFree}
+                                            value={form.externalCost} onChange={set('externalCost')} />
                                     </Field>
                                 </div>
                             </section>

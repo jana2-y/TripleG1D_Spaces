@@ -12,6 +12,7 @@ import Settings from './pages/EndUserPages/settings';
 import Wallet from './pages/EndUserPages/wallet';
 import Rewards from './pages/EndUserPages/rewards';
 import Training from './pages/EndUserPages/training';
+import StudentProgramDetails from './pages/EndUserPages/programDetailss';
 import MyPrograms from './pages/EndUserPages/myprogams';
 import Events from './pages/EndUserPages/events';
 import CoachHome from './pages/CoachPages/coachHome';
@@ -21,14 +22,15 @@ import ProgramDetails from './pages/CoachPages/programDetails';
 import ProgramStudents from './pages/CoachPages/programStudents';
 import Schedule from './pages/CoachPages/schedule';
 import CoachProfile from './pages/CoachPages/coachProfile';
-import FacilityHome from './pages/FacilityStaffPages/facilityhome';
-import AdminHome from './pages/AdminPages/adminHome';
+import AdminHome from './pages/AdminPages/adminhome';
 import AdminRewards from './pages/AdminPages/reward';
 import AdminFacilities from './pages/AdminPages/adminFacilities';
 import AddFacility from './pages/AdminPages/addFacility';
 import AddEvent from './pages/AdminPages/addEvent';
 import AddOffer from './pages/AdminPages/addOffer';
 import AdminUsers from './pages/AdminPages/adminUsers';
+import ManageEvents from './pages/AdminPages/manageEvents';
+
 
 // where a signed-in user should land
 const homeFor = () => {
@@ -62,6 +64,7 @@ export default function App() {
           <Route path="/wallet" element={<Wallet />} />
           <Route path="/rewards" element={<Rewards />} />
           <Route path="/training" element={<Training />} />
+          <Route path="/programs/:id" element={<StudentProgramDetails />} />
           <Route path="/my-programs" element={<MyPrograms />} />
           <Route path="/myprogams" element={<MyPrograms />} />
           <Route path="/events" element={<Events />} />
@@ -89,10 +92,9 @@ export default function App() {
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/rewards" element={<AdminRewards />} />
           <Route path="/reward" element={<AdminRewards />} />
+          <Route path="/admin/events" element={<ManageEvents kind="EVENT" />} />
+          <Route path="/admin/tournaments" element={<ManageEvents kind="TOURNAMENT" />} />
 
-          {/* Facility staff routes */}
-          <Route path="/facility/home" element={<FacilityHome />} />
-          <Route path="/facilityhome" element={<FacilityHome />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

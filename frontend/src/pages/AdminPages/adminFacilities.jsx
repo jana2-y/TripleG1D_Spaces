@@ -22,7 +22,6 @@ const STATES = [
     { value: 'MAINTENANCE', label: 'Closed' },
     { value: 'EVENT', label: 'Event' },
     { value: 'TOURNAMENT', label: 'Tournament' },
-    { value: 'EXAM_HALL', label: 'Exam Hall' },
 ];
 
 const NOTES = {
@@ -30,7 +29,6 @@ const NOTES = {
     MAINTENANCE: 'Closed · hidden from users',
     EVENT: 'Used for an event · hidden from booking',
     TOURNAMENT: 'Used for a tournament · hidden from booking',
-    EXAM_HALL: 'Exam hall · hidden from booking',
 };
 
 export default function AdminFacilities() {
@@ -306,7 +304,7 @@ export default function AdminFacilities() {
 
                                     return (
                                         <li key={f.id} className="adm-fac">
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', flex: 1, minWidth: '16rem' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', flex: 1, minWidth: 0 }}>
                                                 <div
                                                     style={{
                                                         width: '4.5rem',
@@ -345,12 +343,9 @@ export default function AdminFacilities() {
                                                         <span><Users size={12} style={{ verticalAlign: '-1px' }} /> Capacity: {f.capacity ?? 20}</span>
                                                         <span>·</span>
                                                         <span>
-                                                            Student/Staff: <b>{Number(f.studentPrice).toFixed(0)} EGP</b> · External: <b>{Number(f.guestPrice ?? f.externalPrice ?? 0).toFixed(0)} EGP</b>
+                                                            Student/Staff: <b>EGP {Number(f.studentPrice).toFixed(0)}</b> · External: <b>EGP {Number(f.guestPrice ?? f.externalPrice ?? 0).toFixed(0)}</b>
                                                         </span>
                                                     </small>
-                                                    {f.description && (
-                                                        <small style={{ color: 'var(--muted)' }}>{f.description}</small>
-                                                    )}
                                                     <small className={f.venueState === 'OPEN' ? 'adm-ok' : 'adm-off'}>
                                                         {NOTES[f.venueState] ?? String(f.venueState).replace('_', ' ')}
                                                     </small>
@@ -568,6 +563,7 @@ export default function AdminFacilities() {
                                     id="ef-desc"
                                     className="auth-input coach-textarea"
                                     rows={3}
+                                    maxLength={10000}
                                     value={editForm.description}
                                     onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
                                 />
@@ -578,6 +574,7 @@ export default function AdminFacilities() {
                                     id="ef-rules"
                                     className="auth-input coach-textarea"
                                     rows={3}
+                                    maxLength={10000}
                                     value={editForm.rules}
                                     onChange={(e) => setEditForm((f) => ({ ...f, rules: e.target.value }))}
                                 />

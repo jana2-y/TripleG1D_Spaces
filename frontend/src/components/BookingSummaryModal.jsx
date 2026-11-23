@@ -62,7 +62,7 @@ export default function BookingSummaryModal({ booking, user, initialQrCode = nul
     const username = booking.username ?? user?.fullName ?? user?.name ?? '—';
     const place = booking.place ?? booking.venue ?? '—';
     const minutes = Math.round((new Date(booking.endsAt) - new Date(booking.startsAt)) / 60000);
-    const price = booking.price != null ? `${booking.price} EGP` : '—';
+    const price = booking.price != null ? `EGP ${booking.price}` : '—';
     const payment = booking.paymentMethod ?? '—';
 
     return (

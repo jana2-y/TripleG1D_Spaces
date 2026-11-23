@@ -2,8 +2,8 @@ import { Info, Layers, ChevronRight } from 'lucide-react';
 import { CAMPUSES, CATEGORY, CAMPUS_CATEGORIES } from '../utils/campusCategories';
 import '../styles/bookingHub.css';
 
-// Campus buttons + category cards (same look as the booking page)
-export default function CampusCategoryPicker({ campus, category, onCampus, onCategory }) {
+// Campus buttons only (used by Add Event / Add Tournament)
+export function CampusPicker({ campus, onCampus }) {
     return (
         <>
             <h2 className="bk-section"><Info size={20} strokeWidth={1.8} /> Select Campus</h2>
@@ -21,6 +21,15 @@ export default function CampusCategoryPicker({ campus, category, onCampus, onCat
                     </button>
                 ))}
             </div>
+        </>
+    );
+}
+
+// Campus buttons + category cards (same look as the booking page)
+export default function CampusCategoryPicker({ campus, category, onCampus, onCategory }) {
+    return (
+        <>
+            <CampusPicker campus={campus} onCampus={onCampus} />
 
             <h2 className="bk-section"><Layers size={20} strokeWidth={1.8} /> Select Category</h2>
             <div className="bk-list">

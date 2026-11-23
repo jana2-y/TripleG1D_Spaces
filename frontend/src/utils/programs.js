@@ -10,7 +10,7 @@ export const fmtDate = (d) =>
     parseDate(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 export const money = (n) =>
-    `${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EGP`;
+    `EGP ${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const enrolledOf = (p) => Number(p.enrolledCount ?? 0);
 

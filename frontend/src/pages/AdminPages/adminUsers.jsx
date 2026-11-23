@@ -157,7 +157,7 @@ export default function AdminUsers() {
                                                         ].filter(Boolean).join(' · ')}
                                                     </small>
                                                     <small style={{ color: 'var(--text)' }}>
-                                                        Wallet: <b>{Number(u.universityCredit || 0).toFixed(2)} EGP</b> · Bonus Points: <b>{u.bonusPoints || 0}</b> · Cancellations: <b>{cancelCount}/5</b>
+                                                        Wallet: <b>EGP {Number(u.universityCredit || 0).toFixed(2)}</b> · Bonus Points: <b>{u.bonusPoints || 0}</b> · Cancellations: <b>{cancelCount}/5</b>
                                                     </small>
                                                 </div>
 
@@ -189,11 +189,11 @@ export default function AdminUsers() {
                                                             handleUpdateUser(
                                                                 u,
                                                                 { addCredit: 100 },
-                                                                `Added +100 EGP credit to ${u.fullName}'s wallet.`
+                                                                `Added EGP 100 credit to ${u.fullName}'s wallet.`
                                                             )
                                                         }
                                                     >
-                                                        <Plus size={13} /> +100 EGP
+                                                        <Plus size={13} /> EGP 100
                                                     </button>
 
                                                     {hasPenalty && (

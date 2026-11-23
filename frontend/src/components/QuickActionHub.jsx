@@ -3,8 +3,8 @@ import { Zap, Flag, FolderOpen, ChevronRight, ArrowRight, Dumbbell, CalendarChec
 import '../styles/quickActionHub.css';
 
 const smallActions = [
-    { to: '/training', title: 'Training Programs', text: 'Camps, drills & clinics', Icon: Dumbbell },
-    { to: '/events', title: 'Events', text: 'Tournaments & showcases', Icon: CalendarCheck },
+    { to: '/training', title: 'Programs', text: 'Camps, drills & clinics', Icon: Dumbbell },
+    { to: '/events', title: 'Events & Tournaments', text: 'Campus events & showcases', Icon: CalendarCheck },
     { to: '/past-bookings', title: 'Past Bookings', text: 'Receipts & session logs', Icon: History },
 ];
 
@@ -26,13 +26,10 @@ export default function QuickActionHub({ enrolledPrograms = 0 }) {
                 <Link to="/my-programs" className="hub-card hub-card--programs">
                     <span className="hub-card__icon"><FolderOpen size={24} strokeWidth={1.8} /></span>
                     <div className="hub-card__body">
-                        <h3>My Programs</h3>
-                        <p>Active rosters, passes & syllabus</p>
+                        <h3>My Activities</h3>
+                        <p>Your programs, events & tournaments</p>
                     </div>
-                    <span className="hub-card__count">
-                        <span className="hub-card__count-top"><b>{enrolledPrograms}</b> <ChevronRight size={14} /></span>
-                        Enrolled
-                    </span>
+                    <ChevronRight className="hub-card__arrow" size={22} strokeWidth={1.6} />
                 </Link>
 
                 {smallActions.map(({ to, title, text, Icon }) => (

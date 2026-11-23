@@ -60,7 +60,7 @@ export default function Wallet() {
         try {
             const egp = points.redeem(entered);
             setRedeemError(null);
-            setRedeemOk({ text: `${entered} points redeemed. ${egp.toFixed(2)} EGP was added to your balance.`, at: Date.now() });
+            setRedeemOk({ text: `${entered} points redeemed. EGP ${egp.toFixed(2)} was added to your balance.`, at: Date.now() });
             setAmount('');
         } catch (err) {
             setRedeemError(err.message);
@@ -89,8 +89,8 @@ export default function Wallet() {
                                 <span className="wallet-tile__icon"><WalletIcon size={24} strokeWidth={1.8} /></span>
                                 <div>
                                     <p className="wallet-tile__label">Wallet balance</p>
-                                    <p className="wallet-tile__value">{balance.toFixed(2)} EGP</p>
-                                    <small className="wallet-tile__sub">Total spent: {stats.spent.toFixed(2)} EGP</small>
+                                    <p className="wallet-tile__value">EGP {balance.toFixed(2)}</p>
+                                    <small className="wallet-tile__sub">Total spent: EGP {stats.spent.toFixed(2)}</small>
                                 </div>
                             </div>
 
@@ -125,7 +125,7 @@ export default function Wallet() {
 
                                 <div className="redeem__preview">
                                     <small>You will get</small>
-                                    <strong>{preview} EGP</strong>
+                                    <strong>EGP {preview}</strong>
                                 </div>
 
                                 <button type="submit" className="btn btn--maroon redeem__btn" disabled={!valid}>
@@ -162,7 +162,7 @@ export default function Wallet() {
                                                     <small>{formatDay(b.startsAt)} · {b.paymentMethod ?? 'Payment'}</small>
                                                 </div>
                                                 <div className="acct-row__end">
-                                                    <b>{b.price.toFixed(2)} EGP</b>
+                                                    <b>EGP {b.price.toFixed(2)}</b>
                                                     {cancelled && <small>Cancelled</small>}
                                                 </div>
                                             </li>

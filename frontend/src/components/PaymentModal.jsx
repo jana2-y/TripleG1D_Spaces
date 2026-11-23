@@ -290,7 +290,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                                 <div>
                                     <span className="pay-balance__label">Current wallet balance</span>
                                     <strong className="pay-balance__value">
-                                        {walletBalance.toLocaleString('en-US')} {currency}
+                                        {currency} {walletBalance.toLocaleString('en-US')}
                                     </strong>
                                 </div>
                                 <Wallet size={26} strokeWidth={1.8} />
@@ -299,12 +299,12 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                             {canAfford ? (
                                 <div className="pay-notice pay-notice--ok" role="status">
                                     <CheckCircle2 size={18} />
-                                    <span>Deduction: −{amount} {currency} (sufficient balance)</span>
+                                    <span>Deduction: −{currency} {amount} (sufficient balance)</span>
                                 </div>
                             ) : (
                                 <div className="pay-notice pay-notice--bad" role="alert">
                                     <AlertCircle size={18} />
-                                    <span>Insufficient balance. Top up at least {shortBy} {currency} to continue.</span>
+                                    <span>Insufficient balance. Top up at least {currency} {shortBy} to continue.</span>
                                 </div>
                             )}
                         </>
@@ -393,7 +393,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                 <footer className="pay-modal__foot">
                     <div>
                         <span className="pay-modal__total-label">Total due</span>
-                        <strong className="pay-modal__total">{amount} {currency}</strong>
+                        <strong className="pay-modal__total">{currency} {amount}</strong>
                     </div>
                     <button
                         type="button"

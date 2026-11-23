@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     ArrowRight, ArrowLeft, ChevronRight, Info, Layers, MapPin, Image as ImageIcon,
 } from 'lucide-react';
@@ -15,11 +15,15 @@ import PageStatus from '../../components/PageStatus';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { getFacilities, priceFor } from '../../api/facilities';
+import { getBookings } from '../../api/bookings';
 import { toFacility } from '../../api/adapters';
 import { CAMPUSES, CATEGORY, CAMPUS_CATEGORIES, categoryOf } from '../../utils/campusCategories';
 import '../../styles/Booking.css';
 import '../../styles/payment.css';
 import '../../styles/bookingHub.css';
+
+// the ULM Research Center is not bookable from this page
+const BOOKING_CAMPUSES = CAMPUSES.filter((c) => !/ulm/i.test(`${c.value} ${c.label}`));
 
 const ROLE_LABELS = { STUDENT: 'students', STAFF: 'staff', COACH: 'coaches', EXTERNAL_GUEST: 'external users' };
 
@@ -34,6 +38,16 @@ const matchUniversity = (universities, campus) => {
         return n.includes('giu') && !n.includes('berlin');
     });
 };
+
+// the campus button that belongs to a backend university name
+const campusOfUniversity = (university) => {
+    const n = String(university).toLowerCase();
+    if (n.includes('berlin')) return 'BERLIN';
+    if (n.includes('guc')) return 'GUC';
+    return 'GIU';
+};
+
+const noBookings = async () => [];
 
 const pick = (obj, keys) => {
     for (const k of keys) if (obj?.[k] != null && obj[k] !== '') return obj[k];
@@ -54,8 +68,19 @@ const rulesOf = (f) => {
 
 export default function Booking() {
     const navigate = useNavigate();
+    const [params] = useSearchParams();
+    const rescheduleId = params.get('reschedule');          // set when coming from "Reschedule" on the home page
+    const rescheduling = Boolean(rescheduleId);
     const { data: user, reload: reloadUser } = useAsync(getCurrentUser, null);
     const { data: allFacilities, loading, error, reload } = useAsync(getFacilities, []);
+
+    const { data: bookings, loading: bookingsLoading } = useAsync(rescheduling ? getBookings : noBookings, []);
+    const original = useMemo(
+        () => (rescheduling ? bookings.find((b) => String(b.id) === String(rescheduleId)) ?? null : null),
+        [rescheduling, bookings, rescheduleId]
+    );
+    const [rescheduleError, setRescheduleError] = useState(null);
+    const [preloaded, setPreloaded] = useState(false);
 
     const [campus, setCampus] = useState('GIU');
     const [category, setCategory] = useState(null);
@@ -91,6 +116,27 @@ export default function Booking() {
         })();
         return () => { cancelled = true; };
     }, [university]);
+
+    // Reschedule: open the same facility the user booked, with its campus and category already chosen
+    useEffect(() => {
+        if (!rescheduling || preloaded || bookingsLoading || loading) return;
+        if (!original) {
+            setRescheduleError({ message: 'We could not find the booking you want to reschedule.' });
+            return;
+        }
+        if (!allFacilities.length) return;
+        const f =
+            allFacilities.find((x) => String(x.id) === String(original.facilityId ?? original.facility?.id)) ??
+            allFacilities.find((x) => x.label === original.title);
+        if (!f) {
+            setRescheduleError({ message: 'We could not find the facility of this booking.' });
+            return;
+        }
+        setCampus(campusOfUniversity(f.university));
+        setCategory(categoryOf(f));
+        setFacilityId(String(f.id));
+        setPreloaded(true);
+    }, [rescheduling, preloaded, bookingsLoading, loading, original, allFacilities]);
 
     // only open facilities are shown to users (closed, event and tournament facilities are hidden)
     const campusFacilities = useMemo(
@@ -147,6 +193,22 @@ export default function Booking() {
     const dateHint = !facility
         ? 'Choose where you want to book first'
         : `This facility is closed right now (${facility.venueState.replace('_', ' ').toLowerCase()})`;
+
+    // Reschedule: the booking is already paid, so only the day & time change (no hold, no payment)
+    const confirmReschedule = async () => {
+        setReserveError(null);
+        setReserving(true);
+        try {
+            await window.TripleG1D_API.rescheduleBooking(original.id, dateTime.scheduleId);
+            reloadUser();
+            navigate('/past-bookings', { state: { newBookingId: original.id } });
+        } catch (err) {
+            setReserveError(err.message);
+            if (err.status === 409 || err.status === 400) setSelection(null);
+        } finally {
+            setReserving(false);
+        }
+    };
 
     // STEP 1: hold the slot for 5 minutes via TripleG1D_API.holdSlot(facilityId, scheduleId), then open the payment popup
     const reserve = async () => {
@@ -218,8 +280,9 @@ export default function Booking() {
 
             {facility ? (
                 <main className="bk-hub container">
-                    <button type="button" className="bk-crumb" onClick={backToList}>
-                        <ArrowLeft size={16} strokeWidth={2} /> Back to {category ? CATEGORY[category].title : 'facilities'}
+                    <button type="button" className="bk-crumb" onClick={rescheduling ? () => navigate('/home') : backToList}>
+                        <ArrowLeft size={16} strokeWidth={2} />
+                        {rescheduling ? ' Back to home' : <> Back to {category ? CATEGORY[category].title : 'facilities'}</>}
                     </button>
 
                     <div className="bk-detail">
@@ -250,10 +313,21 @@ export default function Booking() {
 
                         <aside className="card bk-detail__side">
                             <div>
-                                <p className="reserve-bar__label">
-                                    Price{user ? ` for ${ROLE_LABELS[user.role] ?? 'you'}` : ''}
-                                </p>
-                                <p className="bk-detail__fee">{fee != null ? `${fee} EGP` : '—'}</p>
+                                {rescheduling ? (
+                                    <>
+                                        <p className="reserve-bar__label">Rescheduling your booking</p>
+                                        <p className="bk-detail__desc">
+                                            You have already paid. Choose a new day and time, then confirm. Nothing else can be changed.
+                                        </p>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p className="reserve-bar__label">
+                                            Price{user ? ` for ${ROLE_LABELS[user.role] ?? 'you'}` : ''}
+                                        </p>
+                                        <p className="bk-detail__fee">{fee != null ? `EGP ${fee}` : '—'}</p>
+                                    </>
+                                )}
                             </div>
 
                             <DateTimeField
@@ -265,11 +339,17 @@ export default function Booking() {
 
                             {reserveError && <p className="inline-error" role="alert">{reserveError}</p>}
 
-                            <button type="button" className="btn btn--maroon bk-detail__pay" disabled={!canReserve} onClick={reserve}>
-                                {reserving ? 'Holding slot…' : 'Book & Pay'} <ArrowRight size={20} strokeWidth={2} />
+                            <button type="button" className="btn btn--maroon bk-detail__pay" disabled={!canReserve} onClick={rescheduling ? confirmReschedule : reserve}>
+                                {rescheduling
+                                    ? (reserving ? 'Saving…' : 'Confirm Reschedule')
+                                    : (reserving ? 'Holding slot…' : 'Book & Pay')} <ArrowRight size={20} strokeWidth={2} />
                             </button>
                         </aside>
                     </div>
+                </main>
+            ) : rescheduling ? (
+                <main className="bk-hub container">
+                    <PageStatus loading={!rescheduleError} error={rescheduleError} onRetry={() => navigate('/home')} />
                 </main>
             ) : (
                 <main className="bk-hub container">
@@ -277,7 +357,7 @@ export default function Booking() {
 
                     <h2 className="bk-section"><Info size={20} strokeWidth={1.8} /> Select Campus</h2>
                     <div className="bk-campus" role="tablist" aria-label="Campus">
-                        {CAMPUSES.map((c) => (
+                        {BOOKING_CAMPUSES.map((c) => (
                             <button
                                 key={c.value}
                                 type="button"
@@ -338,7 +418,7 @@ export default function Booking() {
                                                 <span className="bk-fac__body">
                                                     <strong>{f.label}</strong>
                                                     <small>{f.where}</small>
-                                                    {price != null && <b>{price} EGP</b>}
+                                                    {price != null && <b>EGP {price}</b>}
                                                 </span>
                                             </button>
                                         );
@@ -362,7 +442,7 @@ export default function Booking() {
             )}
 
             <PaymentModal
-                open={Boolean(held)}
+                open={Boolean(held) && !rescheduling}
                 amount={Number(held?.pricing?.totalAmount ?? fee ?? 0)}
                 walletBalance={Number(user?.universityCredit ?? 0)}
                 defaultMethod={user?.role === 'EXTERNAL_GUEST' ? 'card' : 'wallet'}

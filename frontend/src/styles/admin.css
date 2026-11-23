@@ -76,6 +76,7 @@
     display: grid;
     gap: .2rem;
     min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .adm-fac__body strong {
@@ -226,4 +227,71 @@
     .adm-search {
         max-width: none;
     }
+}
+
+/* bigger buttons on the admin home page */
+.adm-home-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+    gap: .9rem;
+}
+
+.adm-home-list .bk-item {
+    min-height: 5.8rem;
+    padding: 1rem 1.15rem;
+    gap: .9rem;
+}
+
+.adm-home-list .bk-item__icon {
+    width: 3.5rem;
+    height: 3.5rem;
+    flex-shrink: 0;
+}
+
+.adm-home-list .bk-item__icon svg {
+    width: 1.7rem;
+    height: 1.7rem;
+}
+
+.adm-home-list .bk-item__text strong {
+    font-size: 1.04rem;
+}
+
+.adm-home-list .bk-item__text small {
+    font-size: .84rem;
+    line-height: 1.4;
+}
+
+/* event / tournament list filters */
+.adm-filters {
+    display: grid;
+    gap: .75rem;
+}
+
+.adm-filter-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .6rem;
+}
+
+.adm-filter-row>span {
+    min-width: 5.5rem;
+    font-size: .85rem;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+/* campus + status pickers on the manage events / tournaments pages */
+.adm-pickers {
+    display: grid;
+    gap: .7rem;
+}
+
+.adm-pickers .bk-section {
+    margin: 0;
+}
+
+.adm-pickers .bk-campus+.bk-section {
+    margin-top: .5rem;
 }

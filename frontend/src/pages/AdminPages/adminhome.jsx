@@ -25,7 +25,8 @@ const ACTIONS = [
 const LINKS = [
     { to: '/admin/users', title: 'Registered Users', text: 'Students, staff, external users and coaches', Icon: Users },
     { to: '/admin/facilities', title: 'Manage Facilities', text: 'Add, edit, delete, open, close or reserve facilities', Icon: SlidersHorizontal },
-    { to: '/admin/rewards', title: 'Rewards & Loyalty Console', text: 'Manage catalog rewards, redemptions and member grants', Icon: Gift },
+    { to: '/admin/events', title: 'Manage Events', text: 'See every event, filter by campus and status', Icon: CalendarDays },
+    { to: '/admin/tournaments', title: 'Manage Tournaments', text: 'See every tournament, filter by campus and status', Icon: Trophy },
 ];
 
 function NavCard({ to, title, text, Icon }) {
@@ -84,12 +85,12 @@ export default function AdminHome() {
                             <div>
                                 <p className="wallet-balance__label">Gross Booking Revenue</p>
                                 <p className="wallet-balance__value">
-                                    {Number(fin.grossRevenueEGP || 0).toFixed(2)} EGP
+                                    EGP {Number(fin.grossRevenueEGP || 0).toFixed(2)}
                                 </p>
                             </div>
                             <div className="wallet-balance__side">
-                                <span>20% Maintenance Cut: <b>{Number(fin.maintenanceFundCut20PercentEGP || 0).toFixed(2)} EGP</b></span>
-                                <span>Net University Revenue: <b>{Number(fin.netUniversityRevenueEGP || 0).toFixed(2)} EGP</b></span>
+                                <span>20% Maintenance Cut: <b>EGP {Number(fin.maintenanceFundCut20PercentEGP || 0).toFixed(2)}</b></span>
+                                <span>Net University Revenue: <b>EGP {Number(fin.netUniversityRevenueEGP || 0).toFixed(2)}</b></span>
                             </div>
                         </section>
 
@@ -103,14 +104,14 @@ export default function AdminHome() {
 
                         <section>
                             <h2 className="acct-card__title">Add new</h2>
-                            <div className="bk-list">
+                            <div className="bk-list adm-home-list">
                                 {ACTIONS.map((a) => <NavCard key={a.to} {...a} />)}
                             </div>
                         </section>
 
                         <section>
                             <h2 className="acct-card__title">Manage</h2>
-                            <div className="bk-list">
+                            <div className="bk-list adm-home-list">
                                 {LINKS.map((a) => <NavCard key={a.to} {...a} />)}
                             </div>
                         </section>

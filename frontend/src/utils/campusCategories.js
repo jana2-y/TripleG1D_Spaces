@@ -26,7 +26,7 @@ export const CATEGORY = {
 };
 
 export const CAMPUS_CATEGORIES = {
-    GIU: ['sport', 'tutorial', 'labs', 'study', 'lecture', 'events', 'work'],
+    GIU: ['sport', 'tutorial', 'labs', 'lecture', 'events', 'work'],
     GUC: ['sport', 'tutorial', 'labs', 'lecture', 'events', 'work', 'print', 'music'],
     BERLIN: ['tabletennis', 'tutorial', 'lecture', 'events', 'work', 'pcpool'],
 };

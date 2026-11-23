@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     Mail, Hash, MapPin, Phone, GraduationCap, LogOut, Wallet, Gift, TriangleAlert,
-    User, Users, Contact, Lock, Pencil, ShieldCheck, Wrench,
+    User, Users, Contact, Lock, Pencil, Wrench,
 } from 'lucide-react';
 
 import Header from '../../components/Header';
@@ -161,6 +161,9 @@ export default function Profile() {
     useEffect(() => { if (baseUser) setLocal(getOverrides(userKey)); }, [baseUser, userKey]);
     const user = baseUser ? { ...baseUser, ...local } : null;
 
+    // admins only see their account details (no booking numbers, no shortcuts)
+    const isAdmin = String(user?.role).toUpperCase() === 'ADMIN';
+
     const earned = useMemo(() => rewardStatus(stats.finished).points, [stats.finished]);
     const points = usePoints(baseUser, earned);
 
@@ -196,7 +199,7 @@ export default function Profile() {
 
     return (
         <div className="acct">
-            <Header user={user} />
+            <Header user={user} homePath={isAdmin ? '/admin/home' : undefined} />
 
             <main className="container acct__main">
                 {loading || error ? (
@@ -217,23 +220,25 @@ export default function Profile() {
                             </button>
                         </section>
 
-                        {(banned || Number(user.penaltyFee) > 0) && (
+                        {!isAdmin && (banned || Number(user.penaltyFee) > 0) && (
                             <p className="acct-alert" role="alert">
                                 <TriangleAlert size={18} strokeWidth={1.8} />
                                 {banned
                                     ? `New bookings are paused until ${new Date(user.bannedUntil).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} because of a late cancellation.`
-                                    : `A ${user.penaltyFee} EGP penalty fee will be added to your next booking.`}
+                                    : `A penalty fee of EGP ${user.penaltyFee} will be added to your next booking.`}
                             </p>
                         )}
 
-                        <section className="acct-stats" aria-label="Booking summary">
-                            <div className="acct-stat"><b>{stats.total}</b><span>Total bookings</span></div>
-                            <div className="acct-stat"><b>{stats.upcoming}</b><span>Upcoming</span></div>
-                            <div className="acct-stat"><b>{stats.finished}</b><span>Completed</span></div>
-                            <div className="acct-stat"><b>{stats.cancelled}</b><span>Cancelled</span></div>
-                        </section>
+                        {!isAdmin && (
+                            <section className="acct-stats" aria-label="Booking summary">
+                                <div className="acct-stat"><b>{stats.total}</b><span>Total bookings</span></div>
+                                <div className="acct-stat"><b>{stats.upcoming}</b><span>Upcoming</span></div>
+                                <div className="acct-stat"><b>{stats.finished}</b><span>Completed</span></div>
+                                <div className="acct-stat"><b>{stats.cancelled}</b><span>Cancelled</span></div>
+                            </section>
+                        )}
 
-                        <div className="acct-grid">
+                        <div className="acct-grid" style={isAdmin ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
                             <section className="card">
                                 <h2 className="acct-card__title">Account details</h2>
                                 <dl className="acct-details">
@@ -265,36 +270,32 @@ export default function Profile() {
                                 </dl>
                             </section>
 
-                            <section className="card">
-                                <h2 className="acct-card__title">Shortcuts</h2>
-                                <div className="acct-links">
-                                    <Link to="/wallet" className="acct-link">
-                                        <Wallet size={20} strokeWidth={1.8} />
-                                        <span><strong>Wallet</strong><small>{walletBalance.toFixed(2)} EGP available</small></span>
-                                    </Link>
-                                    <Link to="/rewards" className="acct-link">
-                                        <Gift size={20} strokeWidth={1.8} />
-                                        <span><strong>Rewards</strong><small>{points.available} points available</small></span>
-                                    </Link>
-                                    <Link to="/past-bookings" className="acct-link">
-                                        <Hash size={20} strokeWidth={1.8} />
-                                        <span><strong>Bookings history</strong><small>Active, finished and cancelled</small></span>
-                                    </Link>
+                            {!isAdmin && (
+                                <section className="card">
+                                    <h2 className="acct-card__title">Shortcuts</h2>
+                                    <div className="acct-links">
+                                        <Link to="/wallet" className="acct-link">
+                                            <Wallet size={20} strokeWidth={1.8} />
+                                            <span><strong>Wallet</strong><small>EGP {walletBalance.toFixed(2)} available</small></span>
+                                        </Link>
+                                        <Link to="/rewards" className="acct-link">
+                                            <Gift size={20} strokeWidth={1.8} />
+                                            <span><strong>Rewards</strong><small>{points.available} points available</small></span>
+                                        </Link>
+                                        <Link to="/past-bookings" className="acct-link">
+                                            <Hash size={20} strokeWidth={1.8} />
+                                            <span><strong>Bookings history</strong><small>Active, finished and cancelled</small></span>
+                                        </Link>
 
-                                    {user.role === 'ADMIN' && (
-                                        <Link to="/admin/home" className="acct-link">
-                                            <ShieldCheck size={20} strokeWidth={1.8} />
-                                            <span><strong>Admin Console</strong><small>Analytics, venues &amp; rewards</small></span>
-                                        </Link>
-                                    )}
-                                    {(user.role === 'STAFF' || user.role === 'FACILITY_STAFF' || user.role === 'ADMIN') && (
-                                        <Link to="/facility/home" className="acct-link">
-                                            <Wrench size={20} strokeWidth={1.8} />
-                                            <span><strong>Facility Operations</strong><small>Tasks, check-in &amp; venue state</small></span>
-                                        </Link>
-                                    )}
-                                </div>
-                            </section>
+                                        {(user.role === 'STAFF' || user.role === 'FACILITY_STAFF') && (
+                                            <Link to="/facility/home" className="acct-link">
+                                                <Wrench size={20} strokeWidth={1.8} />
+                                                <span><strong>Facility Operations</strong><small>Tasks, check-in &amp; venue state</small></span>
+                                            </Link>
+                                        )}
+                                    </div>
+                                </section>
+                            )}
                         </div>
                     </>
                 )}
