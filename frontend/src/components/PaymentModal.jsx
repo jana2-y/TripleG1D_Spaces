@@ -1,0 +1,366 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    X, ChevronDown, Check, ShieldCheck, CreditCard, Wallet,
+    Banknote, CheckCircle2, AlertCircle, Info, Store, Loader2,
+} from 'lucide-react';
+import '../styles/payment.css';
+
+/* ------------------------------------------------------------------ */
+/* Methods (Strictly Wallet, Visa Card & Cash Only)                    */
+/* ------------------------------------------------------------------ */
+const METHODS = [
+    { id: 'wallet', label: 'Wallet (University Credit)', icon: Wallet },
+    { id: 'card', label: 'Visa / Credit-Debit Card', icon: CreditCard },
+    { id: 'cash', label: 'Cash (Pay at Venue)', icon: Banknote },
+];
+
+/* ------------------------------------------------------------------ */
+/* Input helpers                                                       */
+/* ------------------------------------------------------------------ */
+const digits = (v) => v.replace(/\D/g, '');
+const fmtCard = (v) => digits(v).slice(0, 16).replace(/(.{4})/g, '$1 ').trim();
+const fmtExpiry = (v) => {
+    const d = digits(v).slice(0, 4);
+    return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+};
+
+const validExpiry = (v) => {
+    const m = /^(\d{2})\/(\d{2})$/.exec(v);
+    if (!m) return false;
+    const month = +m[1];
+    const year = 2000 + +m[2];
+    if (month < 1 || month > 12) return false;
+    const now = new Date();
+    return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
+};
+
+/* returns { fieldName: message } – empty object means valid */
+function validate(method, f, { canAfford }) {
+    const e = {};
+    switch (method) {
+        case 'card':
+            if (f.holder.trim().length < 3) e.holder = 'Enter the name on the card.';
+            if (digits(f.number).length !== 16) e.number = 'Card number must be 16 digits.';
+            if (!validExpiry(f.expiry)) e.expiry = 'Use a future date as MM/YY.';
+            if (!/^\d{3}$/.test(f.cvv)) e.cvv = 'Enter a 3-digit CVV.';
+            break;
+        case 'wallet':
+            if (!canAfford) e.wallet = 'Top up your wallet or choose Visa Card / Cash to continue.';
+            break;
+        default:
+    }
+    return e;
+}
+
+/* ------------------------------------------------------------------ */
+/* Method dropdown                                                     */
+/* ------------------------------------------------------------------ */
+function MethodSelect({ value, onChange }) {
+    const [open, setOpen] = useState(false);
+    const [active, setActive] = useState(0);
+    const root = useRef(null);
+    const current = METHODS.find((m) => m.id === value) || METHODS[0];
+    const CurrentIcon = current.icon;
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const away = (e) => !root.current?.contains(e.target) && setOpen(false);
+        document.addEventListener('mousedown', away);
+        return () => document.removeEventListener('mousedown', away);
+    }, [open]);
+
+    const openMenu = () => {
+        setActive(Math.max(0, METHODS.findIndex((m) => m.id === value)));
+        setOpen(true);
+    };
+
+    const pick = (id) => {
+        onChange(id);
+        setOpen(false);
+    };
+
+    const onKeyDown = (e) => {
+        if (e.key === 'Escape' && open) {
+            e.stopPropagation();           // close the menu, not the whole modal
+            setOpen(false);
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!open) return openMenu();
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            setActive((i) => (i + step + METHODS.length) % METHODS.length);
+        } else if ((e.key === 'Enter' || e.key === ' ') && open) {
+            e.preventDefault();
+            pick(METHODS[active].id);
+        }
+    };
+
+    return (
+        <div className="pay-select" ref={root}>
+            <button
+                type="button"
+                className="pay-select__btn"
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                aria-label="Payment method"
+                onClick={() => (open ? setOpen(false) : openMenu())}
+                onKeyDown={onKeyDown}
+            >
+                <CurrentIcon size={18} strokeWidth={1.8} />
+                <span className="pay-select__label">{current.label}</span>
+                <ChevronDown size={18} className={`pay-select__chev ${open ? 'is-open' : ''}`} />
+            </button>
+
+            {open && (
+                <ul className="pay-select__menu" role="listbox" aria-label="Payment methods">
+                    {METHODS.map(({ id, label, icon: Icon }, i) => (
+                        <li
+                            key={id}
+                            role="option"
+                            aria-selected={id === value}
+                            className={`pay-select__opt ${i === active ? 'is-active' : ''}`}
+                            onMouseEnter={() => setActive(i)}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => pick(id)}
+                        >
+                            <Icon size={18} strokeWidth={1.8} />
+                            <span>{label}</span>
+                            {id === value && <Check size={16} className="pay-select__tick" />}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Small field wrapper                                                 */
+/* ------------------------------------------------------------------ */
+function Field({ label, error, children, className = '' }) {
+    return (
+        <label className={`pay-field ${className}`}>
+            <span className="pay-field__label">{label}</span>
+            {children}
+            {error && <span className="pay-field__error" role="alert">{error}</span>}
+        </label>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Modal                                                               */
+/* ------------------------------------------------------------------ */
+function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet', discountCode: initialDiscount = '', onClose, onPay }) {
+    const resolvedDefault = METHODS.some((m) => m.id === defaultMethod) ? defaultMethod : 'wallet';
+    const [method, setMethod] = useState(resolvedDefault);
+    const [discountCode] = useState(initialDiscount);
+    const [submitted, setSubmitted] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [failure, setFailure] = useState('');
+    const [f, setF] = useState({
+        holder: '', number: '', expiry: '', cvv: '',
+    });
+    const panel = useRef(null);
+
+    const set = (key) => (e) => setF((s) => ({ ...s, [key]: e.target.value }));
+    const setFmt = (key, fn) => (e) => setF((s) => ({ ...s, [key]: fn(e.target.value) }));
+
+    const canAfford = walletBalance >= amount;
+    const shortBy = Math.max(0, amount - walletBalance);
+    const errors = useMemo(
+        () => validate(method, f, { canAfford }),
+        [method, f, canAfford],
+    );
+    const show = (k) => (submitted ? errors[k] : undefined);
+
+    const isCash = method === 'cash';
+
+    // focus the panel, lock page scroll while open
+    useEffect(() => {
+        panel.current?.focus();
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = prev; };
+    }, []);
+
+    const changeMethod = (id) => {
+        setMethod(id);
+        setSubmitted(false);
+        setFailure('');
+    };
+
+    const handlePay = async () => {
+        setSubmitted(true);
+        setFailure('');
+        if (Object.keys(errors).length) return;
+
+        const details = {
+            card: { holder: f.holder.trim(), last4: digits(f.number).slice(-4), expiry: f.expiry },
+            wallet: {},
+            cash: {},
+        }[method] || {};
+
+        const paymentMethod = method === 'card' ? 'CARD' : method === 'cash' ? 'CASH' : 'UNIVERSITY_CREDIT';
+
+        try {
+            setBusy(true);
+            await onPay?.({
+                method,
+                paymentMethod,
+                amount,
+                currency,
+                details,
+                discountCode: discountCode.trim() || null,
+            });
+        } catch (err) {
+            setFailure(err?.message || 'Payment could not be completed. Please try again.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="pay-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+            <div
+                className="pay-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="pay-title"
+                tabIndex={-1}
+                ref={panel}
+                onKeyDown={(e) => e.key === 'Escape' && onClose()}
+            >
+                {/* header */}
+                <header className="pay-modal__head">
+                    <span className="pay-modal__badge"><ShieldCheck size={18} strokeWidth={1.8} /></span>
+                    <h2 id="pay-title" className="pay-modal__title">Pay to reserve</h2>
+                    <button type="button" className="pay-modal__close" onClick={onClose} aria-label="Close">
+                        <X size={16} />
+                    </button>
+                </header>
+
+                {/* method dropdown */}
+                <div className="pay-modal__method">
+                    <MethodSelect value={method} onChange={changeMethod} />
+                </div>
+
+                {/* method body – one of three */}
+                <div className="pay-modal__body" key={method}>
+                    {method === 'card' && (
+                        <>
+                            <Field label="Cardholder name" error={show('holder')}>
+                                <input className="pay-input" autoComplete="cc-name" placeholder="Name on card"
+                                    value={f.holder} onChange={set('holder')} />
+                            </Field>
+                            <Field label="Visa card number" error={show('number')}>
+                                <input className="pay-input pay-input--mono" inputMode="numeric" autoComplete="cc-number"
+                                    placeholder="0000 0000 0000 0000"
+                                    value={f.number} onChange={setFmt('number', fmtCard)} />
+                            </Field>
+                            <div className="pay-row">
+                                <Field label="Expiry MM/YY" error={show('expiry')}>
+                                    <input className="pay-input pay-input--mono" inputMode="numeric" autoComplete="cc-exp"
+                                        placeholder="MM/YY"
+                                        value={f.expiry} onChange={setFmt('expiry', fmtExpiry)} />
+                                </Field>
+                                <Field label="CVV (3 digits)" error={show('cvv')}>
+                                    <input className="pay-input pay-input--mono" inputMode="numeric" autoComplete="cc-csc"
+                                        type="password" placeholder="•••" maxLength={3}
+                                        value={f.cvv} onChange={setFmt('cvv', (v) => digits(v).slice(0, 3))} />
+                                </Field>
+                            </div>
+                        </>
+                    )}
+
+                    {method === 'wallet' && (
+                        <>
+                            <div className="pay-balance">
+                                <div>
+                                    <span className="pay-balance__label">Current wallet balance</span>
+                                    <strong className="pay-balance__value">
+                                        {currency} {walletBalance.toLocaleString('en-US')}
+                                    </strong>
+                                </div>
+                                <Wallet size={26} strokeWidth={1.8} />
+                            </div>
+
+                            {canAfford ? (
+                                <div className="pay-notice pay-notice--ok" role="status">
+                                    <CheckCircle2 size={18} />
+                                    <span>Deduction: −{currency} {amount} (sufficient balance)</span>
+                                </div>
+                            ) : (
+                                <div className="pay-notice pay-notice--bad" role="alert">
+                                    <AlertCircle size={18} />
+                                    <span>Insufficient balance. Top up at least {currency} {shortBy} or choose Visa Card / Cash.</span>
+                                </div>
+                            )}
+                        </>
+                    )}
+
+                    {method === 'cash' && (
+                        <>
+                            <div className="pay-info">
+                                <Info size={18} />
+                                <p>
+                                    Your reservation is held for <b>30 minutes</b> before kickoff. Pay in cash and check in at
+                                    the reception turnstile.
+                                </p>
+                                <div className="pay-info__where">
+                                    <Store size={15} />
+                                    <span>Front Pavilion Counter · Pay at Venue on arrival.</span>
+                                </div>
+                            </div>
+                            <p className="pay-hint pay-hint--center">Your member badge is scanned on arrival at the gate.</p>
+                        </>
+                    )}
+
+                    {failure && (
+                        <div className="pay-notice pay-notice--bad" role="alert">
+                            <AlertCircle size={18} /><span>{failure}</span>
+                        </div>
+                    )}
+                </div>
+
+                {/* footer */}
+                <footer className="pay-modal__foot">
+                    <div>
+                        <span className="pay-modal__total-label">Total due</span>
+                        <strong className="pay-modal__total">{currency} {amount}</strong>
+                    </div>
+                    <button
+                        type="button"
+                        className="pay-modal__pay"
+                        onClick={handlePay}
+                        disabled={busy || (method === 'wallet' && !canAfford)}
+                    >
+                        {busy ? <Loader2 size={18} className="pay-spin" /> : isCash ? 'Book with cash' : 'Pay'}
+                    </button>
+                </footer>
+            </div>
+        </div>
+    );
+}
+
+/**
+ * Props
+ *  open          boolean
+ *  amount        number   – total due (default 600)
+ *  currency      string   – default 'EGP'
+ *  walletBalance number   – user's wallet balance
+ *  onClose()     called on X, backdrop click or Esc
+ *  onPay({ method, paymentMethod, amount, currency, details })  may be async; throw to show an error
+ */
+export default function PaymentModal({ open, amount = 600, currency = 'EGP', walletBalance = 0, defaultMethod = 'wallet', discountCode = '', onClose, onPay }) {
+    if (!open) return null;                // unmounting resets all form state
+    return (
+        <PaymentPanel
+            amount={amount}
+            currency={currency}
+            walletBalance={walletBalance}
+            defaultMethod={defaultMethod}
+            discountCode={discountCode}
+            onClose={onClose}
+            onPay={onPay}
+        />
+    );
+}

@@ -1,0 +1,86 @@
+.header {
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+}
+
+.header__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 4.5rem;
+}
+
+.header__logo {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: -.03em;
+    color: var(--red);
+}
+
+.header__actions {
+    display: flex;
+    gap: .6rem;
+}
+
+.icon-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--red);
+    transition: background .15s;
+}
+
+.icon-btn:hover {
+    background: var(--sand);
+}
+
+.icon-btn--primary {
+    background: var(--maroon);
+    border-color: var(--maroon);
+    color: var(--gold);
+}
+
+.icon-btn--primary:hover {
+    background: var(--maroon-dark);
+}
+
+.icon-btn__dot {
+    position: absolute;
+    top: .65rem;
+    right: .65rem;
+    width: .55rem;
+    height: .55rem;
+    border-radius: 50%;
+    background: var(--red);
+    border: 2px solid var(--bg);
+    box-sizing: content-box;
+}
+
+@media (max-width: 600px) {
+    .header__inner {
+        height: 4rem;
+    }
+
+    .header__logo {
+        font-size: 1.25rem;
+    }
+
+    .header__actions {
+        gap: .4rem;
+    }
+
+    .icon-btn {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+
+    .icon-btn__dot {
+        top: .55rem;
+        right: .55rem;
+    }
+}

@@ -1,0 +1,40 @@
+.page-status {
+    flex: 1;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1rem;
+    padding: 3rem 1rem;
+    text-align: center;
+    color: var(--muted);
+}
+
+.page-status__spinner {
+    width: 2rem;
+    height: 2rem;
+    border: 3px solid var(--border);
+    border-top-color: var(--red);
+    border-radius: 50%;
+    animation: page-spin .8s linear infinite;
+}
+
+@keyframes page-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.inline-error {
+    padding: .7rem 1rem;
+    background: var(--rose);
+    border: 1px solid #e3b8be;
+    border-radius: .7rem;
+    font-size: .85rem;
+    color: var(--rose-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-status__spinner {
+        animation-duration: 3s;
+    }
+}

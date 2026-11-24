@@ -1,0 +1,1089 @@
+/* Profile, Wallet, Rewards and Admin pages. Uses the tokens from global.css */
+
+/* =========================================================
+   PAGE SIZE: on tablet and phone the whole page scales with the screen width
+   ========================================================= */
+@media (min-width: 601px) and (max-width: 900px) {
+    html:has(.acct) {
+        font-size: clamp(11px, 1.7vw, 14px);
+    }
+}
+
+@media (max-width: 600px) {
+    html:has(.acct) {
+        font-size: clamp(12px, 3.4vw, 15px);
+    }
+}
+
+/* =========================================================
+   LAYOUT
+   ========================================================= */
+.acct {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.acct__main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding-block: 1.5rem 2.25rem;
+}
+
+.acct__title {
+    font-size: clamp(2rem, 6vw, 2.8rem);
+    font-weight: 800;
+    letter-spacing: -.04em;
+    line-height: 1.05;
+    color: var(--maroon-dark);
+}
+
+.acct__sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .6rem;
+    margin-top: .45rem;
+    font-size: clamp(.95rem, 2.4vw, 1.05rem);
+    color: var(--muted);
+}
+
+.acct-card__title {
+    margin-bottom: 1rem;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+}
+
+.acct-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    align-items: start;
+}
+
+/* =========================================================
+   PROFILE HERO
+   ========================================================= */
+.acct-hero {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    padding: 1.4rem 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: .3rem solid var(--gold);
+    border-radius: 1.25rem;
+    box-shadow: 0 6px 18px rgba(17, 17, 17, .06);
+}
+
+.acct-hero__text {
+    flex: 1;
+    min-width: 0;
+}
+
+.acct-hero__text .acct__title {
+    font-size: clamp(1.6rem, 4.5vw, 2.2rem);
+    overflow-wrap: anywhere;
+}
+
+.acct-hero__out {
+    flex-shrink: 0;
+    padding: .65rem 1.1rem;
+}
+
+.acct-avatar {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 4.6rem;
+    height: 4.6rem;
+    border-radius: 50%;
+    background: var(--maroon);
+    color: var(--gold);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+
+.acct-chip {
+    padding: .2rem .65rem;
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--maroon);
+    font-size: .78rem;
+    font-weight: 600;
+}
+
+.acct-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: .6rem;
+    padding: .8rem 1rem;
+    background: var(--rose);
+    border: 1px solid #e3b8be;
+    border-radius: .8rem;
+    font-size: .88rem;
+    line-height: 1.45;
+    color: var(--rose-text);
+}
+
+.acct-alert svg {
+    flex-shrink: 0;
+    margin-top: .1rem;
+}
+
+/* =========================================================
+   STATS
+   ========================================================= */
+.acct-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+}
+
+.acct-stat {
+    display: grid;
+    gap: .15rem;
+    padding: 1rem 1.2rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+}
+
+.acct-stat b {
+    font-size: 1.9rem;
+    font-weight: 800;
+    letter-spacing: -.03em;
+    color: var(--maroon-dark);
+}
+
+.acct-stat span {
+    font-size: .8rem;
+    color: var(--muted);
+}
+
+/* =========================================================
+   ACCOUNT DETAILS
+   ========================================================= */
+.acct-details {
+    margin: 0;
+}
+
+.acct-details__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .8rem 0;
+    border-bottom: 1px solid #EDE6D3;
+}
+
+.acct-details__row:last-child {
+    border-bottom: 0;
+}
+
+.acct-details__row dt {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .82rem;
+    color: var(--muted);
+}
+
+.acct-details__row dt svg {
+    color: var(--red);
+}
+
+.acct-details__row dd {
+    margin: 0;
+    font-size: .9rem;
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+/* value + small Edit button */
+.acct-details__val {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .6rem;
+    min-width: 0;
+}
+
+.acct-details__val span {
+    overflow-wrap: anywhere;
+}
+
+.acct-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    flex-shrink: 0;
+    padding: .25rem .65rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--maroon);
+    font-size: .75rem;
+    font-weight: 600;
+    transition: background .15s, border-color .15s;
+}
+
+.acct-edit:hover {
+    background: var(--rose);
+    border-color: #C9A24A;
+}
+
+/* =========================================================
+   SHORTCUT LINKS
+   ========================================================= */
+.acct-links {
+    display: grid;
+    gap: .6rem;
+}
+
+.acct-link {
+    display: flex;
+    align-items: center;
+    gap: .9rem;
+    padding: .85rem 1rem;
+    background: #FAF5E8;
+    border: 1px solid transparent;
+    border-radius: .8rem;
+    transition: border-color .15s;
+}
+
+.acct-link:hover {
+    border-color: var(--gold);
+}
+
+.acct-link svg {
+    flex-shrink: 0;
+    color: var(--red);
+}
+
+.acct-link span {
+    display: grid;
+}
+
+.acct-link strong {
+    font-size: .95rem;
+    font-weight: 600;
+}
+
+.acct-link small {
+    font-size: .8rem;
+    color: var(--muted);
+}
+
+/* =========================================================
+   LIST ROWS (wallet history, tiers)
+   ========================================================= */
+.acct-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.acct-row {
+    display: flex;
+    align-items: center;
+    gap: .9rem;
+    padding: .85rem 0;
+    border-bottom: 1px solid #EDE6D3;
+}
+
+.acct-row:last-child {
+    border-bottom: 0;
+}
+
+.acct-row__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: .6rem;
+    background: var(--maroon);
+    color: var(--gold);
+}
+
+.acct-row__body {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+}
+
+.acct-row__body strong {
+    font-size: .95rem;
+    font-weight: 600;
+}
+
+.acct-row__body small {
+    font-size: .78rem;
+    color: var(--muted);
+}
+
+.acct-row__end {
+    display: grid;
+    justify-items: end;
+    flex-shrink: 0;
+}
+
+.acct-row__end b {
+    font-size: .95rem;
+    font-weight: 700;
+    color: var(--maroon-dark);
+}
+
+.acct-row__end small {
+    font-size: .75rem;
+    color: var(--muted);
+}
+
+.acct-row--cancelled .acct-row__end b {
+    text-decoration: line-through;
+    color: var(--muted);
+}
+
+.acct-row--cancelled .acct-row__end small {
+    color: var(--rose-text);
+    font-weight: 600;
+}
+
+.acct-row--locked {
+    opacity: .6;
+}
+
+.acct-empty {
+    display: grid;
+    justify-items: center;
+    gap: .6rem;
+    padding: 1.6rem 1rem;
+    text-align: center;
+    color: var(--muted);
+}
+
+/* a list that scrolls inside its card (wallet payment history) */
+.acct-scroll {
+    max-height: 20.6rem;
+    /* 5 rows */
+    overflow-y: auto;
+    padding-right: .5rem;
+    scrollbar-width: thin;
+    scrollbar-color: #E3D8BC transparent;
+}
+
+.acct-scroll::-webkit-scrollbar {
+    width: .45rem;
+}
+
+.acct-scroll::-webkit-scrollbar-thumb {
+    background: #E3D8BC;
+    border-radius: 999px;
+}
+
+.acct-note {
+    display: flex;
+    align-items: flex-start;
+    gap: .55rem;
+    padding: .75rem .9rem;
+    background: #fffaea;
+    border: 1px solid #f3e6bd;
+    border-radius: .8rem;
+    font-size: .82rem;
+    line-height: 1.45;
+    color: #7a6a4a;
+}
+
+.acct-note svg {
+    flex-shrink: 0;
+    margin-top: .1rem;
+    color: #b7791f;
+}
+
+/* =========================================================
+   WALLET: big balance card (also used on the admin console)
+   ========================================================= */
+.wallet-balance {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    padding: 1.4rem 1.6rem;
+    background: linear-gradient(135deg, #1f1f23 0%, #2e2e34 100%);
+    border-radius: 1.25rem;
+    color: #fff;
+    box-shadow: 0 8px 18px rgba(17, 17, 17, .25);
+}
+
+.wallet-balance__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 3.4rem;
+    height: 3.4rem;
+    border-radius: .9rem;
+    background: var(--gold);
+    color: var(--maroon);
+}
+
+.wallet-balance__label {
+    font-size: .8rem;
+    color: rgba(255, 255, 255, .78);
+}
+
+.wallet-balance__value {
+    font-size: clamp(1.8rem, 5vw, 2.5rem);
+    font-weight: 800;
+    letter-spacing: -.03em;
+    line-height: 1.1;
+}
+
+.wallet-balance__side {
+    margin-left: auto;
+    display: grid;
+    justify-items: end;
+    font-size: .8rem;
+    color: rgba(255, 255, 255, .78);
+}
+
+.wallet-balance__side b {
+    font-size: 1.15rem;
+    color: #fff;
+}
+
+/* =========================================================
+   WALLET: balance + points tiles
+   ========================================================= */
+.wallet-duo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+}
+
+.wallet-tile {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.2rem 1.3rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1.1rem;
+    box-shadow: 0 4px 14px rgba(17, 17, 17, .05);
+}
+
+.wallet-tile--main {
+    background: linear-gradient(135deg, var(--maroon), var(--maroon-dark));
+    border-color: var(--maroon);
+    color: #fff;
+}
+
+.wallet-tile__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: .9rem;
+    background: var(--maroon);
+    color: var(--gold);
+}
+
+.wallet-tile--main .wallet-tile__icon {
+    background: var(--gold);
+    color: var(--maroon);
+}
+
+.wallet-tile__label {
+    font-size: .82rem;
+    color: var(--muted);
+}
+
+.wallet-tile--main .wallet-tile__label {
+    color: #ffffffd9;
+}
+
+.wallet-tile__value {
+    font-size: 1.8rem;
+    font-weight: 800;
+    letter-spacing: -.03em;
+    line-height: 1.15;
+}
+
+.wallet-tile__sub {
+    font-size: .78rem;
+    color: var(--muted);
+}
+
+.wallet-tile--main .wallet-tile__sub {
+    color: #ffffffbf;
+}
+
+/* =========================================================
+   WALLET: redeem points box
+   ========================================================= */
+.redeem__rate {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin-bottom: .9rem;
+    font-size: .85rem;
+    color: var(--muted);
+}
+
+.redeem__rate svg {
+    flex-shrink: 0;
+    color: var(--red);
+}
+
+.redeem {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: end;
+    gap: .9rem;
+}
+
+.redeem__preview {
+    display: grid;
+    gap: .15rem;
+    min-width: 8rem;
+    padding: .55rem .9rem;
+    background: var(--rose);
+    border-radius: .8rem;
+}
+
+.redeem__preview small {
+    font-size: .72rem;
+    color: var(--muted);
+}
+
+.redeem__preview strong {
+    font-size: 1.05rem;
+    color: var(--red);
+}
+
+.redeem__btn {
+    height: 3.1rem;
+    padding-inline: 1.6rem;
+    font-size: .95rem;
+    font-weight: 600;
+    border-radius: .8rem;
+}
+
+.redeem__btn:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.redeem__all {
+    margin: .7rem 0 .2rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--maroon);
+    font-size: .82rem;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.redeem__all:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+    text-decoration: none;
+}
+
+.card>.auth__error,
+.card>.auth__notice {
+    margin-top: .8rem;
+}
+
+/* =========================================================
+   REWARDS: points card + progress
+   ========================================================= */
+.reward-hero {
+    padding: 1.4rem 1.6rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1.25rem;
+    box-shadow: 0 6px 18px rgba(17, 17, 17, .06);
+}
+
+.reward-hero__top {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.reward-hero__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 3.4rem;
+    height: 3.4rem;
+    border-radius: .9rem;
+    background: var(--maroon);
+    color: var(--gold);
+}
+
+.reward-hero__label {
+    font-size: .8rem;
+    color: var(--muted);
+}
+
+.reward-hero__points {
+    font-size: 2.4rem;
+    font-weight: 800;
+    letter-spacing: -.03em;
+    line-height: 1.05;
+    color: var(--maroon-dark);
+}
+
+.reward-hero__hint {
+    margin-top: .7rem;
+    font-size: .88rem;
+    color: var(--muted);
+}
+
+.reward-tier {
+    margin-left: auto;
+    padding: .35rem .9rem;
+    border-radius: 999px;
+    font-size: .85rem;
+    font-weight: 700;
+}
+
+.reward-tier--bronze {
+    background: #f1dcc7;
+    color: #8a5524;
+}
+
+.reward-tier--silver {
+    background: #e6e8ec;
+    color: #4b5563;
+}
+
+.reward-tier--gold {
+    background: #f8e7a8;
+    color: #7a5a00;
+}
+
+.reward-bar {
+    height: .6rem;
+    margin-top: 1.1rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #EFEADF;
+}
+
+.reward-bar i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--red);
+    transition: width .4s ease-out;
+}
+
+.reward-code {
+    display: flex;
+    align-items: center;
+    gap: .9rem;
+    padding: 1rem 1.1rem;
+    background: #FAF5E8;
+    border: 1px dashed var(--gold);
+    border-radius: .9rem;
+    color: var(--maroon);
+}
+
+.reward-code svg {
+    flex-shrink: 0;
+}
+
+.reward-code div {
+    display: grid;
+    gap: .15rem;
+}
+
+.reward-code strong {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 1.1rem;
+    letter-spacing: .04em;
+}
+
+.reward-code small {
+    font-size: .8rem;
+    color: var(--muted);
+}
+
+/* =========================================================
+   REWARDS: offers and your codes
+   ========================================================= */
+.offer-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+    margin-top: .75rem;
+}
+
+.offer-card {
+    display: flex;
+    align-items: center;
+    gap: .9rem;
+    padding: 1rem 1.1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1.1rem;
+    box-shadow: 0 4px 14px rgba(17, 17, 17, .05);
+}
+
+.offer-card--claimed {
+    background: var(--bg);
+}
+
+.offer-card__icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.8rem;
+    height: 2.8rem;
+    border-radius: .8rem;
+    background: var(--maroon);
+    color: var(--gold);
+}
+
+.offer-card__body {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: .2rem;
+}
+
+.offer-card__body h3 {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.offer-card__body p {
+    font-size: .82rem;
+    line-height: 1.4;
+    color: var(--muted);
+}
+
+.offer-card__cost {
+    justify-self: start;
+    padding: .15rem .55rem;
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--maroon);
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+.offer-card .btn {
+    flex-shrink: 0;
+    padding: .6rem 1.1rem;
+}
+
+.offer-card .btn:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.offer-card__done {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    flex-shrink: 0;
+    font-size: .85rem;
+    font-weight: 700;
+    color: #1f6b3f;
+}
+
+.code-list {
+    display: grid;
+    gap: .6rem;
+}
+
+.code-item {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    padding: .8rem .9rem;
+    background: var(--rose);
+    border-radius: .9rem;
+    color: var(--maroon);
+}
+
+.code-item svg {
+    flex-shrink: 0;
+}
+
+.code-item>div {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: .1rem;
+}
+
+.code-item strong {
+    font-size: 1rem;
+    letter-spacing: .06em;
+}
+
+.code-item small {
+    font-size: .78rem;
+    color: var(--muted);
+}
+
+.code-item--used {
+    opacity: .55;
+}
+
+.code-item--used strong {
+    text-decoration: line-through;
+}
+
+.code-big {
+    padding: 1rem;
+    border: 2px dashed var(--maroon);
+    border-radius: .9rem;
+    background: var(--rose);
+    color: var(--maroon);
+    font-size: 1.6rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    text-align: center;
+    user-select: all;
+}
+
+/* =========================================================
+   POPUP (edit email, phone, password and claim offer)
+   ========================================================= */
+.xmodal {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(17, 17, 17, .5);
+    backdrop-filter: blur(2px);
+}
+
+.xmodal__box {
+    width: min(100%, 26rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    padding: 1.2rem 1.3rem 1.3rem;
+    background: var(--surface);
+    border-radius: 1.2rem;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, .28);
+    animation: xmodal-in .16s ease-out;
+}
+
+@keyframes xmodal-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.xmodal__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.xmodal__head h2 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: var(--maroon-dark);
+}
+
+.xmodal__close {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--sand);
+    color: var(--maroon);
+    transition: background .15s;
+}
+
+.xmodal__close:hover {
+    background: var(--sand-dark);
+}
+
+.xmodal__form {
+    display: grid;
+    gap: 1rem;
+}
+
+.xmodal__current {
+    display: grid;
+    gap: .15rem;
+    padding: .7rem .9rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: .8rem;
+}
+
+.xmodal__current small {
+    font-size: .75rem;
+    color: var(--muted);
+}
+
+.xmodal__current strong {
+    font-size: .95rem;
+    word-break: break-all;
+}
+
+.xmodal__text {
+    font-size: .92rem;
+    line-height: 1.5;
+}
+
+.xmodal__text--muted {
+    font-size: .82rem;
+    color: var(--muted);
+}
+
+.xmodal__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: .6rem;
+}
+
+.xmodal__actions .btn {
+    padding: .7rem 1.2rem;
+    font-size: .9rem;
+}
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+@media (max-width: 900px) {
+    .acct-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .acct-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (min-width: 901px) and (min-height: 700px) {
+    html:has(.acct--fit) {
+        font-size: clamp(10px, 1.45vh, 17px);
+    }
+
+    .acct--fit {
+        height: 100vh;
+    }
+
+    .acct--fit .acct__main {
+        min-height: 0;
+    }
+
+    /* this card shrinks if the screen is short */
+    .acct-fill {
+        flex: 0 1 auto;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .acct-fill .acct-scroll {
+        flex: 0 1 auto;
+        min-height: 8rem;
+    }
+}
+
+@media (max-width: 700px) {
+
+    .offer-grid,
+    .wallet-duo {
+        grid-template-columns: 1fr;
+    }
+
+    .offer-card {
+        flex-wrap: wrap;
+    }
+
+    .offer-card .btn {
+        width: 100%;
+    }
+
+    .redeem {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .redeem .auth-field {
+        grid-column: 1 / -1;
+    }
+
+    .redeem__preview {
+        min-width: 0;
+    }
+}
+
+@media (max-width: 600px) {
+
+    /* on phones the popup slides up from the bottom */
+    .xmodal {
+        align-items: end;
+        padding: 0;
+    }
+
+    .xmodal__box {
+        width: 100%;
+        border-radius: 1.2rem 1.2rem 0 0;
+    }
+
+    .xmodal__actions .btn {
+        flex: 1;
+    }
+}
+
+@media (max-width: 560px) {
+    .acct-hero {
+        flex-wrap: wrap;
+    }
+
+    .acct-hero__out {
+        width: 100%;
+    }
+
+    .wallet-balance {
+        flex-wrap: wrap;
+    }
+
+    .wallet-balance__side {
+        margin-left: 0;
+        justify-items: start;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reward-bar i {
+        transition: none;
+    }
+
+    .xmodal__box {
+        animation: none;
+    }
+}
