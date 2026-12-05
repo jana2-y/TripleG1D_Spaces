@@ -1,6 +1,18 @@
 const prisma = require('../config/db');
 
-// 1. Get schedules for a facility & date (Auto-generates slots for any date within the 30-day / 1-month window for all roles!)
+// Canonical 6 hourly evening slots: 5:00 PM (17:00) to 11:00 PM (23:00), 1 hour each
+const HOURLY_SLOTS = [
+  ['17:00', '18:00'],
+  ['18:00', '19:00'],
+  ['19:00', '20:00'],
+  ['20:00', '21:00'],
+  ['21:00', '22:00'],
+  ['22:00', '23:00'],
+];
+const VALID_START_TIMES = new Set(HOURLY_SLOTS.map(([s]) => s));
+const END_TIME_BY_START = Object.fromEntries(HOURLY_SLOTS);
+
+// 1. Get schedules for a facility & date (Auto-generates the 6 hourly 5:00 PM – 11:00 PM slots for ANY future date!)
 exports.getFacilitySchedules = async (req, res, next) => {
   try {
     const facilityId = parseInt(req.params.facilityId, 10);
@@ -10,15 +22,18 @@ exports.getFacilitySchedules = async (req, res, next) => {
 
     const { date } = req.query;
 
-    // Normalize target date to YYYY-MM-DD UTC midnight (unlocked up to 30 days / 1 month in advance for all roles)
-    let targetDateObj;
+    // Normalize target date to YYYY-MM-DD (no 30-day limit — any future date is supported)
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    let cleanDateStr;
     if (date) {
-      const cleanDateStr = String(date).split('T')[0];
-      targetDateObj = new Date(`${cleanDateStr}T00:00:00.000Z`);
+      cleanDateStr = String(date).split('T')[0];
     } else {
-      const todayStr = new Date().toISOString().split('T')[0];
-      targetDateObj = new Date(`${todayStr}T00:00:00.000Z`);
+      cleanDateStr = todayStr;
     }
+    const targetDateObj = new Date(`${cleanDateStr}T00:00:00.000Z`);
 
     // Create a 24-hour range around that date to avoid any timezone mismatch
     const startOfDay = new Date(targetDateObj);
@@ -26,7 +41,7 @@ exports.getFacilitySchedules = async (req, res, next) => {
     const endOfDay = new Date(targetDateObj);
     endOfDay.setUTCHours(23, 59, 59, 999);
 
-    let schedules = await prisma.schedule.findMany({
+    let existingSchedules = await prisma.schedule.findMany({
       where: {
         facilityId,
         date: {
@@ -34,53 +49,112 @@ exports.getFacilitySchedules = async (req, res, next) => {
           lte: endOfDay,
         },
       },
+      include: {
+        bookings: {
+          select: { id: true, status: true },
+        },
+      },
       orderBy: { startTime: 'asc' },
     });
 
-    // If no slots exist yet for this date, automatically generate the 6 standard campus slots!
-    if (schedules.length === 0) {
-      const defaultSlots = [
-        ['10:00', '11:30'],
-        ['12:00', '13:30'],
-        ['14:00', '15:30'],
-        ['16:00', '17:30'],
-        ['18:00', '19:30'],
-        ['20:00', '21:30'],
-      ];
+    const isPastDate = cleanDateStr < todayStr;
 
-      for (const [startTime, endTime] of defaultSlots) {
-        try {
-          await prisma.schedule.create({
-            data: {
-              facilityId,
-              date: startOfDay,
-              startTime,
-              endTime,
-              durationHrs: 1.5,
-              isAvailable: true,
-            },
-          });
-        } catch (err) {
-          // Ignore duplicate key if concurrent request created it
+    // Clean up unbooked legacy non-hourly slots and normalize any existing 17:00-22:00 slots to 1-hour endTime
+    const unbookedLegacyIds = [];
+    for (const s of existingSchedules) {
+      const expectedEnd = END_TIME_BY_START[s.startTime];
+      if (!expectedEnd) {
+        // Legacy slot outside 17:00..22:00 (e.g. 10:00, 12:00, 14:00, 16:00)
+        if (!s.bookings || s.bookings.length === 0) {
+          unbookedLegacyIds.push(s.id);
+        }
+      } else if (s.endTime !== expectedEnd || Number(s.durationHrs) !== 1.0) {
+        // Existing slot at 18:00 or 20:00 with legacy 1.5h endTime -> normalize to 1-hour slot
+        await prisma.schedule.update({
+          where: { id: s.id },
+          data: {
+            endTime: expectedEnd,
+            durationHrs: 1.0,
+          },
+        }).catch(() => { });
+      }
+    }
+
+    if (unbookedLegacyIds.length > 0) {
+      await prisma.schedule.deleteMany({
+        where: { id: { in: unbookedLegacyIds } },
+      }).catch(() => { });
+    }
+
+    // Ensure all 6 hourly slots (17:00-18:00 ... 22:00-23:00) exist for today or any future date
+    if (!isPastDate) {
+      const presentStarts = new Set(
+        existingSchedules
+          .filter((s) => VALID_START_TIMES.has(s.startTime))
+          .map((s) => s.startTime)
+      );
+
+      for (const [startTime, endTime] of HOURLY_SLOTS) {
+        if (!presentStarts.has(startTime)) {
+          try {
+            await prisma.schedule.create({
+              data: {
+                facilityId,
+                date: startOfDay,
+                startTime,
+                endTime,
+                durationHrs: 1.0,
+                isAvailable: true,
+              },
+            });
+          } catch {
+            // Ignore duplicate key if concurrent request created it
+          }
         }
       }
+    }
 
-      schedules = await prisma.schedule.findMany({
-        where: {
-          facilityId,
-          date: {
-            gte: startOfDay,
-            lte: endOfDay,
-          },
+    // Re-fetch ONLY the 6 hourly evening slots (17:00 - 23:00)
+    let schedules = await prisma.schedule.findMany({
+      where: {
+        facilityId,
+        date: {
+          gte: startOfDay,
+          lte: endOfDay,
         },
-        orderBy: { startTime: 'asc' },
+        startTime: {
+          in: Array.from(VALID_START_TIMES),
+        },
+      },
+      orderBy: { startTime: 'asc' },
+    });
+
+    // Block past dates or elapsed time slots on today's date
+    if (isPastDate) {
+      schedules = schedules.map((s) => ({
+        ...s,
+        isAvailable: false,
+        blockReason: s.blockReason || 'Past date',
+      }));
+    } else if (cleanDateStr === todayStr) {
+      schedules = schedules.map((s) => {
+        const slotStart = new Date(`${todayStr}T${s.startTime}:00`);
+        if (!isNaN(slotStart.getTime()) && slotStart.getTime() < now.getTime()) {
+          return {
+            ...s,
+            isAvailable: false,
+            blockReason: s.blockReason || 'Passed',
+          };
+        }
+        return s;
       });
     }
 
     res.status(200).json({
       facilityId,
-      date: startOfDay.toISOString().split('T')[0],
-      bookingWindowDays: 30,
+      date: cleanDateStr,
+      bookingWindowDays: null,
+      unlimitedAdvanceBooking: true,
       totalSlots: schedules.length,
       schedules,
     });
@@ -101,7 +175,7 @@ exports.addScheduleSlot = async (req, res, next) => {
         date: new Date(`${cleanDateStr}T00:00:00.000Z`),
         startTime,
         endTime,
-        durationHrs: Number(durationHrs || 1.5),
+        durationHrs: Number(durationHrs || 1.0),
         isAvailable: true,
       },
     });

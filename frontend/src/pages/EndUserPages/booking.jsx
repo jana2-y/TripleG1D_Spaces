@@ -231,20 +231,17 @@ export default function Booking() {
     };
 
     // STEP 2: pay via TripleG1D_API.checkout({ facilityId, scheduleId, paymentMethod, discountCode })
-    const handlePay = async ({ method, discountCode }) => {
-        const isGuest = user?.role === 'EXTERNAL_GUEST';
-        if (!isGuest && method !== 'wallet') {
-            throw new Error('Students and staff pay with University Credit. Choose TripleG1D Account Wallet.');
-        }
-        if (isGuest && method === 'wallet') {
-            throw new Error('External guests cannot pay with University Credit. Please choose Card or another online method.');
-        }
+    const handlePay = async ({ method, paymentMethod: mappedMethod, details, discountCode }) => {
+        const chosenMethod =
+            mappedMethod ||
+            (method === 'cash' ? 'CASH' : method === 'card' ? 'CARD' : 'UNIVERSITY_CREDIT');
 
         const checkoutResult = await window.TripleG1D_API.checkout({
             facilityId: facility.id,
             scheduleId: dateTime.scheduleId,
             bookingId: held?.data?.id,
-            paymentMethod: isGuest ? (method === 'stripe' ? 'STRIPE' : 'PAYMOB_CARD') : 'UNIVERSITY_CREDIT',
+            paymentMethod: chosenMethod,
+            cardLast4: details?.last4 || null,
             discountCode: discountCode || user?.discountCode || null,
         });
 

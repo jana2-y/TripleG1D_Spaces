@@ -24,8 +24,13 @@ export async function deleteProgram(programId) {
     return await window.TripleG1D_API.deleteProgram(programId);
 }
 
+<<<<<<< HEAD
 export async function enrollInProgram(programId, paymentMethod = null) {
     return await window.TripleG1D_API.enrollProgram(programId, paymentMethod);
+=======
+export async function enrollInProgram(programId, paymentMethod = null, discountCode = null) {
+    return await window.TripleG1D_API.enrollProgram(programId, paymentMethod, discountCode);
+>>>>>>> 2c3c4db2bbcf04566bceb822b17a5a43f2e3354c
 }
 
 export async function unenrollFromProgram(programId) {

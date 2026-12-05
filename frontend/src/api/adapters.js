@@ -5,11 +5,22 @@ const CAMPUS_LABELS = { GIU: 'GIU', GUC: 'GUC', BERLIN: 'GIU Berlin' };
 export const campusLabel = (campus) => CAMPUS_LABELS[campus] ?? campus;
 
 const PAYMENT_LABELS = {
+<<<<<<< HEAD
     UNIVERSITY_CREDIT: 'University Credit',
     PAYMOB: 'Card (Paymob)',
     PAYMOB_CARD: 'Card (Paymob)',
     STRIPE: 'Card (Stripe)',
     INSTAPAY: 'InstaPay',
+=======
+    UNIVERSITY_CREDIT: 'Wallet (University Credit)',
+    WALLET: 'Wallet (University Credit)',
+    CARD: 'Visa Card',
+    VISA: 'Visa Card',
+    PAYMOB: 'Visa Card',
+    PAYMOB_CARD: 'Visa Card',
+    STRIPE: 'Visa Card',
+    CASH: 'Cash (Pay at Venue)',
+>>>>>>> 2c3c4db2bbcf04566bceb822b17a5a43f2e3354c
 };
 
 // "2026-11-06T00:00:00.000Z" + "14:00"  ->  ISO string of that local date & time

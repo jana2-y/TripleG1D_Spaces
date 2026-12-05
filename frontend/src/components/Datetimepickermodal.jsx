@@ -1,25 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import PageStatus from './PageStatus';
-import { getStoredUser } from '../api/client';
 import {
-    buildMonthCells, formatLongDate, getBookableMonths, getBookingWindow, getDateStatus,
-    getSlotStatuses, maxDaysAhead, slotLabel, toISODate, weekdayLabels,
+    buildMonthCells, formatLongDate, fromISODate, getBookableMonths, getDateStatus,
+    getSlotStatuses, slotLabel, toISODate, weekdayLabels,
 } from '../utils/schedule';
 import '../styles/modal.css';      // shared backdrop
 import '../styles/picker.css';
 
-// Big popup: pick a day, then fetch live time slots for that facility & date via TripleG1D_API.getSchedules(facilityId, date).
-// Slots where isAvailable === false are disabled and marked Booked.
+// Big popup: pick any future day, then fetch live 5:00 PM – 11:00 PM hourly time slots for that facility & date via TripleG1D_API.getSchedules(facilityId, date).
+// Slots where isAvailable === false are disabled and marked Booked/Passed.
 export default function DateTimePickerModal({ facility, value, onSelect, onClose }) {
     const closeRef = useRef(null);
 
-    const user = useMemo(() => getStoredUser(), []);
-    const daysLimit = useMemo(() => maxDaysAhead(user?.role), [user?.role]);
     const now = useMemo(() => new Date(), []);          // fixed while the popup is open
     const todayISO = toISODate(now);
-    const months = useMemo(() => getBookableMonths(now), [now]);
     const weekdays = useMemo(() => weekdayLabels(), []);
+
+    // Initialize visible month offset so if the user already picked a date many months ahead, that month opens first
+    const [monthOffset, setMonthOffset] = useState(() => {
+        if (!value?.date) return 0;
+        const d = fromISODate(value.date);
+        const diff = (d.getFullYear() - now.getFullYear()) * 12 + (d.getMonth() - now.getMonth());
+        return Math.max(0, diff);
+    });
+
+    const months = useMemo(() => getBookableMonths(now, monthOffset, 2), [now, monthOffset]);
 
     const [pickedDate, setPickedDate] = useState(value?.date ?? todayISO);
     const [pickedScheduleId, setPickedScheduleId] = useState(value?.scheduleId ?? value?.id ?? null);
@@ -63,7 +69,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                     endTime: s.endTime ?? s.end,
                     start: s.startTime ?? s.start,
                     end: s.endTime ?? s.end,
-                    durationHrs: s.durationHrs ?? 1.5,
+                    durationHrs: s.durationHrs ?? 1.0,
                     isAvailable: Boolean(s.isAvailable),
                     blockReason: s.blockReason ?? null,
                 }));
@@ -135,6 +141,31 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
 
                 <div className="picker__body">
                     <div className="picker__calendar">
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem', gap: '0.5rem' }}>
+                            <button
+                                type="button"
+                                className="btn btn--sand"
+                                style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                                disabled={monthOffset <= 0}
+                                onClick={() => setMonthOffset((m) => Math.max(0, m - 1))}
+                                aria-label="Previous month"
+                            >
+                                <ChevronLeft size={15} /> Previous
+                            </button>
+                            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--muted)' }}>
+                                {months[0]?.label} – {months[1]?.label}
+                            </span>
+                            <button
+                                type="button"
+                                className="btn btn--sand"
+                                style={{ padding: '0.35rem 0.7rem', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                                onClick={() => setMonthOffset((m) => m + 1)}
+                                aria-label="Next month"
+                            >
+                                Next <ChevronRight size={15} />
+                            </button>
+                        </div>
+
                         <div className="picker__months">
                             {months.map(({ year, month, label }) => (
                                 <section key={label} className="month" aria-label={label}>
@@ -148,7 +179,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                                         {buildMonthCells(year, month).map((iso, i) => {
                                             if (!iso) return <span key={`blank-${i}`} />;
 
-                                            const status = getDateStatus(iso, schedulesByDate[iso], now, daysLimit);   // 'open' | 'full' | 'past'
+                                            const status = getDateStatus(iso, schedulesByDate[iso], now);   // 'open' | 'full' | 'past'
                                             const selected = iso === pickedDate;
                                             return (
                                                 <button
@@ -181,7 +212,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                     </div>
 
                     <aside className="picker__times" aria-live="polite">
-                        <h3 className="picker__times-title">{pickedDate ? formatLongDate(pickedDate) : 'Available times'}</h3>
+                        <h3 className="picker__times-title">{pickedDate ? formatLongDate(pickedDate) : 'Available times (5 PM – 11 PM)'}</h3>
 
                         {!pickedDate ? (
                             <p className="picker__hint">Pick a day on the calendar to see its times.</p>
@@ -225,7 +256,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
 
                 <footer className="picker__foot">
                     <p className="picker__summary">
-                        {chosen ? `${formatLongDate(pickedDate)} · ${slotLabel(chosen.slot)}` : 'Choose a day, then a time.'}
+                        {chosen ? `${formatLongDate(pickedDate)} · ${slotLabel(chosen.slot)}` : 'Choose a day, then a 1-hour slot (17:00 – 23:00).'}
                     </p>
                     <button type="button" className="btn btn--maroon picker__confirm" disabled={!chosen} onClick={confirm}>
                         Confirm

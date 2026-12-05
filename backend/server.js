@@ -84,7 +84,10 @@ app.get('/api/auth/me', authController.me);
 app.patch('/api/auth/profile', authController.updateProfile);
 app.put('/api/users/profile', authController.updateProfile);
 app.patch('/api/users/settings', authController.updateProfile);
-
+app.post('/api/wallet/topup', authController.topUpWallet);
+app.post('/api/users/wallet/topup', authController.topUpWallet);
+app.get('/api/wallet/transactions', authController.getWalletTransactions);
+app.get('/api/users/wallet/transactions', authController.getWalletTransactions);
 
 // ============================================================================
 // MODULE 3: AVAILABILITY ENGINE, TOURNAMENT BLOCKS & WAITLIST
@@ -95,11 +98,14 @@ app.post('/api/schedules/admin/tournament-block', scheduleController.blockSchedu
 app.post('/api/schedules/waitlist', scheduleController.joinWaitlist);
 
 // ============================================================================
-// MODULE 4: 5-MIN SLOT HOLD, CHECKOUT, PRICING & CANCELLATIONS
+// MODULE 4: 5-MIN SLOT HOLD, CHECKOUT, RESCHEDULE, PRICING & CANCELLATIONS
 // ============================================================================
 app.post('/api/bookings/hold', bookingController.holdSlotForFiveMinutes);
 app.post('/api/bookings/checkout', bookingController.createBookingAndCheckout);
 app.get('/api/bookings/my-bookings', bookingController.getUserBookings);
+app.patch('/api/bookings/:bookingId/reschedule', bookingController.rescheduleBooking);
+app.put('/api/bookings/:bookingId/reschedule', bookingController.rescheduleBooking);
+app.post('/api/bookings/:bookingId/reschedule', bookingController.rescheduleBooking);
 app.delete('/api/bookings/:bookingId/cancel', bookingController.cancelBooking);
 
 // ============================================================================
@@ -121,6 +127,8 @@ app.patch('/api/admin/users/:userId', qrController.updateUserAdmin);
 app.get('/api/programs', programController.getAllPrograms);
 app.get('/api/programs/coach', programController.getCoachPrograms);
 app.get('/api/programs/enrolled', programController.getMyEnrolledPrograms);
+app.get('/api/programs/:programId/students', programController.getProgramStudents);
+app.get('/api/programs/:programId', programController.getProgramById);
 app.post('/api/programs', programController.createProgram);
 app.delete('/api/programs/:programId', programController.deleteProgram);
 app.post('/api/programs/:programId/enroll', programController.enrollInProgram);
@@ -130,10 +138,26 @@ app.delete('/api/programs/:programId/enroll', programController.unenrollFromProg
 // MODULE 7: CAMPUS EVENTS, TOURNAMENTS & REGISTRATIONS
 // ============================================================================
 app.get('/api/events', eventController.getAllEvents);
+app.get('/api/tournaments', (req, res, next) => {
+  req.query.isTournament = 'true';
+  return eventController.getAllEvents(req, res, next);
+});
+app.get('/api/events/:eventId', eventController.getEventById);
 app.post('/api/events', eventController.createEvent);
+app.post('/api/tournaments', (req, res, next) => {
+  req.body = { ...(req.body || {}), category: 'TOURNAMENT', isTournament: true };
+  return eventController.createEvent(req, res, next);
+});
+app.patch('/api/events/:eventId', eventController.updateEvent);
+app.put('/api/events/:eventId', eventController.updateEvent);
+app.patch('/api/tournaments/:eventId', eventController.updateEvent);
+app.put('/api/tournaments/:eventId', eventController.updateEvent);
+app.patch('/api/events/:eventId/status', eventController.updateEventStatus);
+app.patch('/api/tournaments/:eventId/status', eventController.updateEventStatus);
 app.post('/api/events/:eventId/register', eventController.registerForEvent);
 app.delete('/api/events/:eventId/register', eventController.unregisterFromEvent);
 app.delete('/api/events/:eventId', eventController.deleteEvent);
+app.delete('/api/tournaments/:eventId', eventController.deleteEvent);
 
 // ============================================================================
 // MODULE 8: REWARDS CATALOG, POINTS REDEMPTION & ADMIN REWARD GRANTS
@@ -150,7 +174,7 @@ app.get(['/', '/api/status'], (req, res) => {
   res.status(200).json({
     system: 'TripleG1D Multi-Campus Facility Booking Engine (REST API)',
     status: 'ONLINE',
-    campuses: ['GIU', 'GUC', 'BERLIN'],
+    campuses: ['GIU', 'GUC', 'BERLIN', 'ULM'],
     bridgeUrl: 'http://localhost:5000/apiBridge.js',
     endpoints: {
       facilities: 'GET /api/public/facilities',
@@ -159,6 +183,8 @@ app.get(['/', '/api/status'], (req, res) => {
       schedules: 'GET /api/schedules/:facilityId',
       holdSlot: 'POST /api/bookings/hold',
       checkout: 'POST /api/bookings/checkout',
+      reschedule: 'PATCH /api/bookings/:bookingId/reschedule',
+      programStudents: 'GET /api/programs/:programId/students',
       analytics: 'GET /api/operations/analytics',
     },
   });

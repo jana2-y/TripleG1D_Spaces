@@ -20,6 +20,7 @@ const TripleG1D_API = (() => {
   const translateCampus = (val) => {
     if (!val) return 'GIU';
     const v = String(val).toUpperCase().trim();
+    if (v.includes('ULM')) return 'ULM';
     if (v.includes('BERLIN') || v.includes('GERMANY')) return 'BERLIN';
     if (v.includes('GIU') || v.includes('INTERNATIONAL')) return 'GIU';
     if (v.includes('GUC') || v.includes('CAIRO')) return 'GUC';
@@ -39,14 +40,15 @@ const TripleG1D_API = (() => {
   };
 
   const translatePaymentMethod = (val, userRole) => {
-    if (!val) return userRole === 'EXTERNAL_GUEST' ? 'PAYMOB_CARD' : 'UNIVERSITY_CREDIT';
+    if (!val) return userRole === 'EXTERNAL_GUEST' ? 'CARD' : 'UNIVERSITY_CREDIT';
     const v = String(val).toUpperCase().trim();
-    if (v.includes('WALLET') || v.includes('UNIVERSITY') || v.includes('CREDIT_BALANCE')) {
+    if (v.includes('CASH')) return 'CASH';
+    if (v.includes('CARD') || v.includes('VISA') || v.includes('PAYMOB') || v.includes('STRIPE')) {
+      return 'CARD';
+    }
+    if (v.includes('WALLET') || v.includes('UNIVERSITY') || v.includes('CREDIT')) {
       return 'UNIVERSITY_CREDIT';
     }
-    if (v.includes('INSTAPAY') || v === 'INSTA') return 'INSTAPAY';
-    if (v.includes('STRIPE')) return 'STRIPE';
-    if (v.includes('TELDA') || v.includes('CARD') || v.includes('PAYMOB')) return 'PAYMOB_CARD';
     return v;
   };
 
@@ -99,7 +101,7 @@ const TripleG1D_API = (() => {
   }
 
   // ==========================================================================
-  // 5. EXPOSED FRONTEND FUNCTIONS (Jana calls these in her JS)
+  // 5. EXPOSED FRONTEND FUNCTIONS
   // ==========================================================================
   return {
     BASE_URL,
@@ -163,6 +165,42 @@ const TripleG1D_API = (() => {
 
     async updateSettings(settingsData) {
       return await this.updateProfile(settingsData);
+    },
+
+    async changePassword(newPassword, currentPassword = null) {
+      return await this.updateProfile({
+        newPassword,
+        ...(currentPassword ? { currentPassword } : {}),
+      });
+    },
+
+    async topUpWallet(topUpData = {}) {
+      const user = getCurrentUser();
+      const payload = {
+        userId: user?.id,
+        amount: Number(topUpData.amount),
+        cardHolderName: topUpData.cardHolderName || topUpData.holder || '',
+        cardNumber: topUpData.cardNumber || topUpData.number || '',
+        expiry: topUpData.expiry || '',
+        cvv: topUpData.cvv || '',
+      };
+      const res = await request('/wallet/topup', 'POST', payload);
+      if (user && (res?.user || res?.universityCredit !== undefined)) {
+        const nextCredit = res?.user?.universityCredit ?? res?.universityCredit;
+        saveSession(null, {
+          ...user,
+          ...(res.user || {}),
+          universityCredit: Number(nextCredit),
+        });
+      }
+      return res;
+    },
+
+    async getWalletTransactions(userId = null) {
+      const user = getCurrentUser();
+      const uid = Number(userId || user?.id || 0);
+      if (!uid) return { count: 0, data: [] };
+      return await request(`/wallet/transactions?userId=${uid}`, 'GET');
     },
 
     // --- MODULE 1: FACILITIES & VENUE STATES ---
@@ -242,7 +280,7 @@ const TripleG1D_API = (() => {
       });
     },
 
-    // --- MODULE 4: 5-MIN SLOT HOLD, CHECKOUT, HISTORY & CANCEL ---
+    // --- MODULE 4: 5-MIN SLOT HOLD, CHECKOUT, RESCHEDULE, HISTORY & CANCEL ---
     async holdSlot(facilityId, scheduleId, userId = null) {
       const user = getCurrentUser();
       const isObj = typeof facilityId === 'object' && facilityId !== null;
@@ -282,7 +320,7 @@ const TripleG1D_API = (() => {
         bookingData.paymentMethod || bookingData.paymentGateway || bookingData.payment,
         role
       );
-      const paymentGateway = paymentMethod === 'PAYMOB_CARD' ? 'PAYMOB' : paymentMethod;
+      const paymentGateway = paymentMethod;
 
       const payload = {
         userId: uid,
@@ -291,27 +329,51 @@ const TripleG1D_API = (() => {
         ...(bid ? { bookingId: bid } : {}),
         paymentMethod,
         paymentGateway,
+        cardLast4: bookingData.cardLast4 || null,
         discountCode: bookingData.discountCode || bookingData.promoCode || null,
       };
 
       const res = await request('/bookings/checkout', 'POST', payload);
       lastHeldBooking = null;
 
-      // Sync updated wallet balance in localStorage if University Credit was used
-      const breakdown = res?.data?.pricingBreakdown;
-      if (user && breakdown && breakdown.gatewayUsed === 'UNIVERSITY_CREDIT') {
-        const deducted = Number(breakdown.totalAmount || 0);
-        const currentCredit = Number(user.universityCredit || 0);
-        const updatedUser = {
-          ...user,
-          universityCredit: Math.max(0, Number((currentCredit - deducted).toFixed(2))),
-          penaltyFee: 0,
-          discountCode: null,
-        };
-        saveSession(null, updatedUser);
+      // Sync updated wallet balance in localStorage
+      if (user && res?.user) {
+        saveSession(null, { ...user, ...res.user });
+      } else if (user && res?.data?.user) {
+        saveSession(null, { ...user, ...res.data.user });
+      } else {
+        const breakdown = res?.data?.pricingBreakdown;
+        if (user && breakdown && breakdown.gatewayUsed === 'UNIVERSITY_CREDIT') {
+          const deducted = Number(breakdown.totalAmount || 0);
+          const currentCredit = Number(user.universityCredit || 0);
+          const updatedUser = {
+            ...user,
+            universityCredit: Math.max(0, Number((currentCredit - deducted).toFixed(2))),
+            penaltyFee: 0,
+            discountCode: null,
+          };
+          saveSession(null, updatedUser);
+        }
       }
 
       return res;
+    },
+
+    async rescheduleBooking(bookingId, scheduleIdOrData) {
+      const user = getCurrentUser();
+      const id = typeof bookingId === 'object' && bookingId !== null ? bookingId.id : bookingId;
+      const isObj = typeof scheduleIdOrData === 'object' && scheduleIdOrData !== null;
+      const payload = isObj
+        ? {
+          userId: user?.id,
+          ...scheduleIdOrData,
+          scheduleId: Number(scheduleIdOrData.scheduleId || scheduleIdOrData.id || 0),
+        }
+        : {
+          userId: user?.id,
+          scheduleId: Number(scheduleIdOrData),
+        };
+      return await request(`/bookings/${id}/reschedule`, 'PATCH', payload);
     },
 
     async getMyBookings(userId = null) {
@@ -382,11 +444,12 @@ const TripleG1D_API = (() => {
       return await request(`/admin/users/${userId}`, 'PATCH', data);
     },
 
-    // --- MODULE 6: TRAINING PROGRAMS & COACH DASHBOARD ---
+    // --- MODULE 6: TRAINING PROGRAMS, DUAL PRICING, ENROLLED STUDENTS & COACH DASHBOARD ---
     async getPrograms(filters = {}) {
       const user = getCurrentUser();
       const params = new URLSearchParams();
       if (user?.id) params.append('userId', user.id);
+      if (user?.role) params.append('role', user.role);
       if (filters.university && filters.university !== 'ALL') params.append('university', translateCampus(filters.university));
       if (filters.campus && filters.campus !== 'ALL') params.append('campus', translateCampus(filters.campus));
       if (filters.category && filters.category !== 'ALL') params.append('category', filters.category);
@@ -394,38 +457,82 @@ const TripleG1D_API = (() => {
       return await request(`/programs${query}`, 'GET');
     },
 
+    async getProgramById(programId) {
+      const user = getCurrentUser();
+      const id = typeof programId === 'object' && programId !== null ? programId.id : programId;
+      const params = new URLSearchParams();
+      if (user?.id) params.append('userId', user.id);
+      if (user?.role) params.append('role', user.role);
+      const query = params.toString() ? `?${params.toString()}` : '';
+      return await request(`/programs/${id}${query}`, 'GET');
+    },
+
     async getCoachPrograms(userId = null) {
       const user = getCurrentUser();
       const uid = userId || user?.id;
-      const query = uid ? `?userId=${uid}` : '';
+      const params = new URLSearchParams();
+      if (uid) params.append('userId', uid);
+      if (user?.role) params.append('role', user.role);
+      const query = params.toString() ? `?${params.toString()}` : '';
       return await request(`/programs/coach${query}`, 'GET');
     },
 
     async getEnrolledPrograms(userId = null) {
       const user = getCurrentUser();
       const uid = userId || user?.id;
-      const query = uid ? `?userId=${uid}` : '';
+      const params = new URLSearchParams();
+      if (uid) params.append('userId', uid);
+      if (user?.role) params.append('role', user.role);
+      const query = params.toString() ? `?${params.toString()}` : '';
       return await request(`/programs/enrolled${query}`, 'GET');
+    },
+
+    async getProgramStudents(programId) {
+      const user = getCurrentUser();
+      const id = typeof programId === 'object' && programId !== null ? programId.id : programId;
+      const params = new URLSearchParams();
+      if (user?.id) params.append('userId', user.id);
+      if (user?.role) params.append('role', user.role);
+      const query = params.toString() ? `?${params.toString()}` : '';
+      return await request(`/programs/${id}/students${query}`, 'GET');
+    },
+
+    async getProgramEnrollments(programId) {
+      return await this.getProgramStudents(programId);
+    },
+
+    async getEnrolledStudents(programId) {
+      return await this.getProgramStudents(programId);
     },
 
     async createProgram(programData) {
       const user = getCurrentUser();
+      const studentPrice = Number(programData.cost ?? programData.studentCost ?? programData.studentPrice ?? 0);
+      const externalPrice = Number(programData.externalCost ?? programData.externalPrice ?? studentPrice);
       return await request('/programs', 'POST', {
         ...programData,
+        university: translateCampus(programData.university || programData.campus || 'GIU'),
+        cost: studentPrice,
+        studentPrice,
+        externalCost: externalPrice,
+        externalPrice,
         coachId: programData.coachId || user?.id || null,
         coachName: programData.coachName || user?.fullName || user?.name || 'Campus Coach',
       });
     },
 
     async deleteProgram(programId) {
-      return await request(`/programs/${programId}`, 'DELETE');
+      const id = typeof programId === 'object' && programId !== null ? programId.id : programId;
+      return await request(`/programs/${id}`, 'DELETE');
     },
 
-    async enrollProgram(programId, paymentMethod = null) {
+    async enrollProgram(programId, paymentMethod = null, discountCode = null) {
       const user = getCurrentUser();
       const res = await request(`/programs/${programId}/enroll`, 'POST', {
         userId: user?.id,
+        role: user?.role,
         paymentMethod,
+        discountCode,
       });
       if (user && res?.user) {
         saveSession(null, {
@@ -455,10 +562,29 @@ const TripleG1D_API = (() => {
       const user = getCurrentUser();
       const params = new URLSearchParams();
       if (user?.id) params.append('userId', user.id);
+      if (user?.role) params.append('role', user.role);
       if (filters.campus && filters.campus !== 'ALL') params.append('campus', translateCampus(filters.campus));
       if (filters.category && filters.category !== 'ALL') params.append('category', filters.category);
+      if (filters.status && filters.status !== 'ALL') params.append('status', filters.status);
+      if (filters.type && filters.type !== 'ALL') params.append('type', filters.type);
+      if (filters.kind && filters.kind !== 'ALL') params.append('kind', filters.kind);
+      if (filters.isTournament !== undefined) params.append('isTournament', String(filters.isTournament));
       const query = params.toString() ? `?${params.toString()}` : '';
       return await request(`/events${query}`, 'GET');
+    },
+
+    async getTournaments(filters = {}) {
+      return await this.getEvents({ ...filters, isTournament: true, type: 'TOURNAMENT' });
+    },
+
+    async getEventById(eventId) {
+      const user = getCurrentUser();
+      const id = typeof eventId === 'object' && eventId !== null ? eventId.id : eventId;
+      const params = new URLSearchParams();
+      if (user?.id) params.append('userId', user.id);
+      if (user?.role) params.append('role', user.role);
+      const query = params.toString() ? `?${params.toString()}` : '';
+      return await request(`/events/${id}${query}`, 'GET');
     },
 
     async createEvent(eventData) {
@@ -468,11 +594,49 @@ const TripleG1D_API = (() => {
       });
     },
 
-    async registerEvent(eventId, teamName = '') {
+    async createTournament(tournamentData) {
+      return await request('/events', 'POST', {
+        ...tournamentData,
+        category: 'TOURNAMENT',
+        isTournament: true,
+        campus: translateCampus(tournamentData.campus),
+      });
+    },
+
+    async updateEvent(eventId, eventData = {}) {
+      const id = typeof eventId === 'object' && eventId !== null ? eventId.id : eventId;
+      const payload = { ...eventData };
+      if (payload.campus) payload.campus = translateCampus(payload.campus);
+      return await request(`/events/${id}`, 'PATCH', payload);
+    },
+
+    async editEvent(eventId, eventData = {}) {
+      return await this.updateEvent(eventId, eventData);
+    },
+
+    async updateTournament(tournamentId, tournamentData = {}) {
+      return await this.updateEvent(tournamentId, { ...tournamentData, category: 'TOURNAMENT', isTournament: true });
+    },
+
+    async toggleEventStatus(eventId, nextStatus = null) {
+      const id = typeof eventId === 'object' && eventId !== null ? eventId.id : eventId;
+      return await request(`/events/${id}/status`, 'PATCH', nextStatus ? { status: nextStatus } : {});
+    },
+
+    async updateEventStatus(eventId, status) {
+      return await this.toggleEventStatus(eventId, status);
+    },
+
+    async registerEvent(eventId, teamNameOrPayment = '', discountCode = null) {
       const user = getCurrentUser();
+      const rawArg = String(teamNameOrPayment || '').trim();
+      const isPaymentToken = ['UNIVERSITY_CREDIT', 'WALLET', 'CARD', 'VISA', 'PAYMOB_CARD', 'PAYMOB', 'STRIPE', 'CASH'].includes(rawArg.toUpperCase());
       const res = await request(`/events/${eventId}/register`, 'POST', {
         userId: user?.id,
-        teamName,
+        role: user?.role,
+        teamName: isPaymentToken ? null : rawArg,
+        paymentMethod: isPaymentToken ? translatePaymentMethod(rawArg, user?.role) : undefined,
+        discountCode,
       });
       if (user && res?.user) {
         saveSession(null, { ...user, ...res.user });
@@ -490,7 +654,12 @@ const TripleG1D_API = (() => {
     },
 
     async deleteEvent(eventId) {
-      return await request(`/events/${eventId}`, 'DELETE');
+      const id = typeof eventId === 'object' && eventId !== null ? eventId.id : eventId;
+      return await request(`/events/${id}`, 'DELETE');
+    },
+
+    async deleteTournament(tournamentId) {
+      return await this.deleteEvent(tournamentId);
     },
 
     // --- MODULE 8: REWARDS CATALOG & POINTS REDEMPTION ---

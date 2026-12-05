@@ -6,8 +6,9 @@ const DEFAULT_REWARD_ITEMS = [
     description: 'Unlock a 20% discount code automatically applied to your next court or pitch reservation before 17:00.',
     pointsCost: 100,
     rewardType: 'DISCOUNT_CODE',
-    rewardValue: 'ATHLETE-20',
-    tierRequired: 'bronze',
+    rewardValue: '20',
+    tierRequired: 'none',
+    audience: 'ALL',
     stock: 150,
     isActive: true,
   },
@@ -17,7 +18,8 @@ const DEFAULT_REWARD_ITEMS = [
     pointsCost: 150,
     rewardType: 'PENALTY_WAIVER',
     rewardValue: 'WAIVE-PENALTY',
-    tierRequired: 'bronze',
+    tierRequired: 'none',
+    audience: 'ALL',
     stock: 100,
     isActive: true,
   },
@@ -27,17 +29,19 @@ const DEFAULT_REWARD_ITEMS = [
     pointsCost: 250,
     rewardType: 'WALLET_CREDIT',
     rewardValue: '100',
-    tierRequired: 'silver',
+    tierRequired: 'none',
+    audience: 'INTERNAL',
     stock: 80,
     isActive: true,
   },
   {
-    title: '250 EGP Gold Athlete Credit Grant',
-    description: 'Exclusive Gold-tier reward: adds +250 EGP directly to your University Credit balance for courts or programs.',
+    title: '250 EGP Athlete Credit Grant',
+    description: 'Adds +250 EGP directly to your University Credit balance for courts or training programs.',
     pointsCost: 500,
     rewardType: 'WALLET_CREDIT',
     rewardValue: '250',
-    tierRequired: 'gold',
+    tierRequired: 'none',
+    audience: 'INTERNAL',
     stock: 40,
     isActive: true,
   },
@@ -50,8 +54,9 @@ const ensureDefaultRewardsSeeded = async () => {
   }
 };
 
+// Pure points calculation based on completed sessions + enrollments + bonus points (no Bronze/Silver/Gold tier bar restrictions)
 const computeUserPoints = async (userId) => {
-  if (!userId) return { earnedPoints: 0, redeemedPoints: 0, availablePoints: 0, completedSessions: 0 };
+  if (!userId) return { earnedPoints: 0, redeemedPoints: 0, availablePoints: 0, completedSessions: 0, bonusPoints: 0 };
 
   const [user, bookings, redemptions] = await Promise.all([
     prisma.user.findUnique({ where: { id: Number(userId) } }),
@@ -73,7 +78,12 @@ const computeUserPoints = async (userId) => {
     if (b.status === 'COMPLETED' || b.status === 'CHECKED_IN') {
       completedSessions += 1;
     } else if (b.schedule) {
-      const endsAt = new Date(`${String(b.schedule.date).slice(0, 10)}T${b.schedule.endTime}:00`).getTime();
+      const dateStr = (
+        b.schedule.date instanceof Date
+          ? b.schedule.date.toISOString()
+          : String(b.schedule.date)
+      ).slice(0, 10);
+      const endsAt = new Date(`${dateStr}T${b.schedule.endTime}:00`).getTime();
       if (endsAt <= now) completedSessions += 1;
     }
   });
@@ -134,11 +144,11 @@ const getRewardsDashboard = async (req, res) => {
   }
 };
 
-// POST /api/rewards/redeem
+// POST /api/rewards/redeem (Pure points redemption without any Bronze/Silver/Gold tier gating)
 const redeemReward = async (req, res) => {
   try {
     const userId = Number(req.user?.id || req.body?.userId);
-    const rewardItemId = Number(req.body?.rewardItemId || req.body?.id);
+    const rewardItemId = Number(req.body?.rewardItemId || req.body?.id || 0);
 
     if (!userId) {
       return res.status(401).json({ message: 'Please sign in to redeem rewards.' });
@@ -146,7 +156,7 @@ const redeemReward = async (req, res) => {
 
     const [user, item, pointsSummary] = await Promise.all([
       prisma.user.findUnique({ where: { id: userId } }),
-      prisma.rewardItem.findUnique({ where: { id: rewardItemId } }),
+      rewardItemId ? prisma.rewardItem.findUnique({ where: { id: rewardItemId } }) : null,
       computeUserPoints(userId),
     ]);
 
@@ -154,6 +164,7 @@ const redeemReward = async (req, res) => {
     if (!item || !item.isActive) return res.status(404).json({ message: 'Reward item not found.' });
     if (item.stock <= 0) return res.status(400).json({ message: 'This reward is currently out of stock.' });
 
+    // Only check available points — no tier restrictions!
     if (pointsSummary.availablePoints < item.pointsCost) {
       return res.status(400).json({
         message: `Not enough points. You need ${item.pointsCost} pts, but have ${pointsSummary.availablePoints} pts available.`,
@@ -161,7 +172,7 @@ const redeemReward = async (req, res) => {
     }
 
     const codeIssued = item.rewardType === 'DISCOUNT_CODE'
-      ? (item.rewardValue || `G1D-20-${Math.floor(1000 + Math.random() * 9000)}`)
+      ? `TG-${Math.random().toString(36).substring(2, 10).toUpperCase()}`
       : `${item.rewardType}-${Date.now().toString().slice(-5)}`;
 
     const result = await prisma.$transaction(async (tx) => {
@@ -201,6 +212,7 @@ const redeemReward = async (req, res) => {
 
     res.status(201).json({
       message: `Redeemed "${item.title}"!`,
+      code: codeIssued,
       redemption: result.redemption,
       pointsSummary: updatedPoints,
       user: {
@@ -225,16 +237,21 @@ const createRewardItem = async (req, res) => {
       description,
       pointsCost = 100,
       rewardType = 'DISCOUNT_CODE',
-      rewardValue = '20',
-      tierRequired = 'bronze',
+      rewardValue,
+      discountPercent,
+      tierRequired = 'none',
       audience = 'ALL',
       expiresAt = null,
-      stock = 100,
+      stock = 100000,
     } = req.body;
 
     if (!title || !description) {
       return res.status(400).json({ message: 'Title and description are required.' });
     }
+
+    const resolvedValue = rewardValue !== undefined
+      ? String(rewardValue).trim()
+      : (discountPercent !== undefined ? String(discountPercent).trim() : '20');
 
     const item = await prisma.rewardItem.create({
       data: {
@@ -242,11 +259,11 @@ const createRewardItem = async (req, res) => {
         description: String(description).trim(),
         pointsCost: Number(pointsCost),
         rewardType: String(rewardType).toUpperCase(),
-        rewardValue: rewardValue ? String(rewardValue).trim() : null,
-        tierRequired: String(tierRequired).toLowerCase(),
+        rewardValue: resolvedValue,
+        tierRequired: String(tierRequired || 'none').toLowerCase(),
         audience: audience ? String(audience).toUpperCase() : 'ALL',
         expiresAt: expiresAt ? String(expiresAt).trim() : null,
-        stock: Number(stock || 100),
+        stock: Number(stock || 100000),
         isActive: true,
       },
     });
@@ -264,7 +281,7 @@ const createRewardItem = async (req, res) => {
 const updateRewardItem = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { title, description, pointsCost, rewardType, rewardValue, tierRequired, audience, expiresAt, stock, isActive } = req.body;
+    const { title, description, pointsCost, rewardType, rewardValue, discountPercent, tierRequired, audience, expiresAt, stock, isActive } = req.body;
 
     const data = {};
     if (title !== undefined) data.title = String(title).trim();
@@ -272,6 +289,7 @@ const updateRewardItem = async (req, res) => {
     if (pointsCost !== undefined) data.pointsCost = Number(pointsCost);
     if (rewardType !== undefined) data.rewardType = String(rewardType).toUpperCase();
     if (rewardValue !== undefined) data.rewardValue = String(rewardValue);
+    else if (discountPercent !== undefined) data.rewardValue = String(discountPercent);
     if (tierRequired !== undefined) data.tierRequired = String(tierRequired).toLowerCase();
     if (audience !== undefined) data.audience = audience ? String(audience).toUpperCase() : 'ALL';
     if (expiresAt !== undefined) data.expiresAt = expiresAt ? String(expiresAt).trim() : null;
@@ -293,7 +311,10 @@ const updateRewardItem = async (req, res) => {
 const deleteRewardItem = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    await prisma.rewardItem.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      await tx.rewardRedemption.deleteMany({ where: { rewardItemId: id } });
+      await tx.rewardItem.delete({ where: { id } });
+    });
     res.status(200).json({ message: 'Reward item removed.' });
   } catch (error) {
     res.status(500).json({ message: 'Failed to delete reward item', error: error.message });

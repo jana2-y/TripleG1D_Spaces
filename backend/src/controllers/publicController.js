@@ -99,15 +99,15 @@ const DEFAULT_FACILITIES = [
   },
 ];
 
-// Helper: Generate initial 7 days of standard schedule slots for a newly created facility
+// Helper: Generate initial 7 days of standard 1-hour evening schedule slots (17:00 - 23:00) for a newly created facility
 const generateInitialSchedulesForFacility = async (facilityId) => {
   const defaultSlots = [
-    ['10:00', '11:30'],
-    ['12:00', '13:30'],
-    ['14:00', '15:30'],
-    ['16:00', '17:30'],
-    ['18:00', '19:30'],
-    ['20:00', '21:30'],
+    ['17:00', '18:00'],
+    ['18:00', '19:00'],
+    ['19:00', '20:00'],
+    ['20:00', '21:00'],
+    ['21:00', '22:00'],
+    ['22:00', '23:00'],
   ];
 
   const today = new Date();
@@ -123,7 +123,7 @@ const generateInitialSchedulesForFacility = async (facilityId) => {
         date: slotDate,
         startTime,
         endTime,
-        durationHrs: 1.5,
+        durationHrs: 1.0,
         isAvailable: true,
       });
     }

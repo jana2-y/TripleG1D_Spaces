@@ -43,16 +43,11 @@ export default function ProgramDetailss() {
         }
     };
 
-    // payment popup -> enroll with the chosen method
-    const handlePay = async ({ method, discountCode }) => {
-        const isGuest = user?.role === 'EXTERNAL_GUEST';
-        if (!isGuest && method !== 'wallet') {
-            throw new Error('Students and staff pay with University Credit. Choose TripleG1D Account Wallet.');
-        }
-        if (isGuest && method === 'wallet') {
-            throw new Error('External guests cannot pay with University Credit. Please choose Card or another online method.');
-        }
-        const paymentMethod = isGuest ? (method === 'stripe' ? 'STRIPE' : 'PAYMOB_CARD') : 'UNIVERSITY_CREDIT';
+    // payment popup -> enroll with the chosen method (Wallet, Visa Card, or Cash)
+    const handlePay = async ({ method, paymentMethod: mappedMethod, discountCode }) => {
+        const paymentMethod =
+            mappedMethod ||
+            (method === 'cash' ? 'CASH' : method === 'card' ? 'CARD' : 'UNIVERSITY_CREDIT');
         try {
             await enrollInProgram(p.id, paymentMethod, discountCode);
         } catch (err) {

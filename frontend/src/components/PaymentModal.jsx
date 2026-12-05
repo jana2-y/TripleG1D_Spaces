@@ -1,23 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-    X, ChevronDown, Check, ShieldCheck, CreditCard, Wallet, Zap, CircleDot,
-    Smartphone, Banknote, CheckCircle2, AlertCircle, Info, Store, Loader2,
+    X, ChevronDown, Check, ShieldCheck, CreditCard, Wallet,
+    Banknote, CheckCircle2, AlertCircle, Info, Store, Loader2,
 } from 'lucide-react';
 import '../styles/payment.css';
 
 /* ------------------------------------------------------------------ */
-/* Methods                                                             */
+/* Methods (Strictly Wallet, Visa Card & Cash Only)                    */
 /* ------------------------------------------------------------------ */
 const METHODS = [
-    { id: 'card', label: 'Visa / Mastercard / Meeza', icon: CreditCard },
-    { id: 'wallet', label: 'TripleG1D Account Wallet', icon: Wallet },
-    { id: 'insta', label: 'InstaPay', icon: Zap },
-    { id: 'telda', label: 'Telda', icon: CircleDot },
-    { id: 'mobile', label: 'Mobile Wallet (VF, Orange, Etisalat, WE)', icon: Smartphone },
-    { id: 'cash', label: 'Cash at Desk', icon: Banknote },
+    { id: 'wallet', label: 'Wallet (University Credit)', icon: Wallet },
+    { id: 'card', label: 'Visa / Credit-Debit Card', icon: CreditCard },
+    { id: 'cash', label: 'Cash (Pay at Venue)', icon: Banknote },
 ];
-
-const PROVIDERS = ['Vodafone', 'Orange', 'Etisalat', 'WE Pay'];
 
 /* ------------------------------------------------------------------ */
 /* Input helpers                                                       */
@@ -39,9 +34,6 @@ const validExpiry = (v) => {
     return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
 };
 
-const EG_MOBILE = /^01[0125]\d{8}$/;
-const INSTAPAY = /^(01[0125]\d{8}|[\w.-]+@[\w.-]+)$/;
-
 /* returns { fieldName: message } – empty object means valid */
 function validate(method, f, { canAfford }) {
     const e = {};
@@ -50,20 +42,10 @@ function validate(method, f, { canAfford }) {
             if (f.holder.trim().length < 3) e.holder = 'Enter the name on the card.';
             if (digits(f.number).length !== 16) e.number = 'Card number must be 16 digits.';
             if (!validExpiry(f.expiry)) e.expiry = 'Use a future date as MM/YY.';
-            if (!/^\d{3,4}$/.test(f.cvv)) e.cvv = '3 or 4 digits.';
+            if (!/^\d{3}$/.test(f.cvv)) e.cvv = 'Enter a 3-digit CVV.';
             break;
         case 'wallet':
-            if (!canAfford) e.wallet = 'Top up your wallet to continue.';
-            break;
-        case 'insta':
-            if (!INSTAPAY.test(f.insta.trim())) e.insta = 'Enter a phone number or an IPA like name@instapay.';
-            break;
-        case 'telda':
-            if (f.telda.trim().length < 3) e.telda = 'Enter your Telda card number or username.';
-            break;
-        case 'mobile':
-            if (!f.provider) e.provider = 'Choose your network.';
-            if (!EG_MOBILE.test(f.phone)) e.phone = 'Enter an 11-digit number starting 010, 011, 012 or 015.';
+            if (!canAfford) e.wallet = 'Top up your wallet or choose Visa Card / Cash to continue.';
             break;
         default:
     }
@@ -77,7 +59,7 @@ function MethodSelect({ value, onChange }) {
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(0);
     const root = useRef(null);
-    const current = METHODS.find((m) => m.id === value);
+    const current = METHODS.find((m) => m.id === value) || METHODS[0];
     const CurrentIcon = current.icon;
 
     useEffect(() => {
@@ -88,7 +70,7 @@ function MethodSelect({ value, onChange }) {
     }, [open]);
 
     const openMenu = () => {
-        setActive(METHODS.findIndex((m) => m.id === value));
+        setActive(Math.max(0, METHODS.findIndex((m) => m.id === value)));
         setOpen(true);
     };
 
@@ -168,14 +150,14 @@ function Field({ label, error, children, className = '' }) {
 /* Modal                                                               */
 /* ------------------------------------------------------------------ */
 function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet', discountCode: initialDiscount = '', onClose, onPay }) {
-    const [method, setMethod] = useState(defaultMethod);
-    const [discountCode, setDiscountCode] = useState(initialDiscount);
+    const resolvedDefault = METHODS.some((m) => m.id === defaultMethod) ? defaultMethod : 'wallet';
+    const [method, setMethod] = useState(resolvedDefault);
+    const [discountCode] = useState(initialDiscount);
     const [submitted, setSubmitted] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState('');
     const [f, setF] = useState({
         holder: '', number: '', expiry: '', cvv: '',
-        insta: '', telda: '', provider: '', phone: '',
     });
     const panel = useRef(null);
 
@@ -190,7 +172,6 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
     );
     const show = (k) => (submitted ? errors[k] : undefined);
 
-    const meta = METHODS.find((m) => m.id === method);
     const isCash = method === 'cash';
 
     // focus the panel, lock page scroll while open
@@ -215,15 +196,21 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
         const details = {
             card: { holder: f.holder.trim(), last4: digits(f.number).slice(-4), expiry: f.expiry },
             wallet: {},
-            insta: { handle: f.insta.trim() },
-            telda: { account: f.telda.trim() },
-            mobile: { provider: f.provider, phone: f.phone },
             cash: {},
-        }[method];
+        }[method] || {};
+
+        const paymentMethod = method === 'card' ? 'CARD' : method === 'cash' ? 'CASH' : 'UNIVERSITY_CREDIT';
 
         try {
             setBusy(true);
-            await onPay?.({ method, amount, currency, details, discountCode: discountCode.trim() || null });
+            await onPay?.({
+                method,
+                paymentMethod,
+                amount,
+                currency,
+                details,
+                discountCode: discountCode.trim() || null,
+            });
         } catch (err) {
             setFailure(err?.message || 'Payment could not be completed. Please try again.');
         } finally {
@@ -256,7 +243,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                     <MethodSelect value={method} onChange={changeMethod} />
                 </div>
 
-                {/* method body – one of six */}
+                {/* method body – one of three */}
                 <div className="pay-modal__body" key={method}>
                     {method === 'card' && (
                         <>
@@ -264,7 +251,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                                 <input className="pay-input" autoComplete="cc-name" placeholder="Name on card"
                                     value={f.holder} onChange={set('holder')} />
                             </Field>
-                            <Field label="Card number" error={show('number')}>
+                            <Field label="Visa card number" error={show('number')}>
                                 <input className="pay-input pay-input--mono" inputMode="numeric" autoComplete="cc-number"
                                     placeholder="0000 0000 0000 0000"
                                     value={f.number} onChange={setFmt('number', fmtCard)} />
@@ -275,10 +262,10 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                                         placeholder="MM/YY"
                                         value={f.expiry} onChange={setFmt('expiry', fmtExpiry)} />
                                 </Field>
-                                <Field label="CVV" error={show('cvv')}>
+                                <Field label="CVV (3 digits)" error={show('cvv')}>
                                     <input className="pay-input pay-input--mono" inputMode="numeric" autoComplete="cc-csc"
-                                        type="password" placeholder="•••" maxLength={4}
-                                        value={f.cvv} onChange={setFmt('cvv', (v) => digits(v).slice(0, 4))} />
+                                        type="password" placeholder="•••" maxLength={3}
+                                        value={f.cvv} onChange={setFmt('cvv', (v) => digits(v).slice(0, 3))} />
                                 </Field>
                             </div>
                         </>
@@ -304,64 +291,9 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                             ) : (
                                 <div className="pay-notice pay-notice--bad" role="alert">
                                     <AlertCircle size={18} />
-                                    <span>Insufficient balance. Top up at least {currency} {shortBy} to continue.</span>
+                                    <span>Insufficient balance. Top up at least {currency} {shortBy} or choose Visa Card / Cash.</span>
                                 </div>
                             )}
-                        </>
-                    )}
-
-                    {method === 'insta' && (
-                        <>
-                            <Field label="InstaPay phone number / IPA (Instant Payment Address)" error={show('insta')}>
-                                <input className="pay-input" autoComplete="off"
-                                    placeholder="01012345678 or username@instapay"
-                                    value={f.insta} onChange={set('insta')} />
-                            </Field>
-                            <p className="pay-hint">
-                                A payment request is sent right away to your InstaPay mobile app. Approve it there to confirm.
-                            </p>
-                        </>
-                    )}
-
-                    {method === 'telda' && (
-                        <>
-                            <Field label="Telda card number or Telda username" error={show('telda')}>
-                                <input className="pay-input" autoComplete="off"
-                                    placeholder="@username or card number"
-                                    value={f.telda} onChange={set('telda')} />
-                            </Field>
-                            <p className="pay-hint">
-                                Confirm the 1-tap push notification in your Telda app to release the court lock.
-                            </p>
-                        </>
-                    )}
-
-                    {method === 'mobile' && (
-                        <>
-                            <div className="pay-chips" role="radiogroup" aria-label="Mobile network">
-                                {PROVIDERS.map((p) => (
-                                    <button
-                                        key={p}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={f.provider === p}
-                                        className={`pay-chip ${f.provider === p ? 'is-on' : ''}`}
-                                        onClick={() => setF((s) => ({ ...s, provider: p }))}
-                                    >
-                                        {p}
-                                    </button>
-                                ))}
-                            </div>
-                            {show('provider') && <span className="pay-field__error" role="alert">{show('provider')}</span>}
-
-                            <Field label="Mobile wallet phone number" error={show('phone')}>
-                                <input className="pay-input pay-input--mono" inputMode="tel" autoComplete="tel"
-                                    placeholder="01XXXXXXXXX"
-                                    value={f.phone} onChange={setFmt('phone', (v) => digits(v).slice(0, 11))} />
-                            </Field>
-                            <p className="pay-hint">
-                                A USSD / STK request will appear on your phone. Enter your wallet PIN to approve.
-                            </p>
                         </>
                     )}
 
@@ -370,12 +302,12 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                             <div className="pay-info">
                                 <Info size={18} />
                                 <p>
-                                    Your reservation is held for <b>30 minutes</b> before kickoff. Pay and check in at
+                                    Your reservation is held for <b>30 minutes</b> before kickoff. Pay in cash and check in at
                                     the reception turnstile.
                                 </p>
                                 <div className="pay-info__where">
                                     <Store size={15} />
-                                    <span>Front Pavilion Counter · no online entry required.</span>
+                                    <span>Front Pavilion Counter · Pay at Venue on arrival.</span>
                                 </div>
                             </div>
                             <p className="pay-hint pay-hint--center">Your member badge is scanned on arrival at the gate.</p>
@@ -416,7 +348,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
  *  currency      string   – default 'EGP'
  *  walletBalance number   – user's wallet balance
  *  onClose()     called on X, backdrop click or Esc
- *  onPay({ method, amount, currency, details })  may be async; throw to show an error
+ *  onPay({ method, paymentMethod, amount, currency, details })  may be async; throw to show an error
  */
 export default function PaymentModal({ open, amount = 600, currency = 'EGP', walletBalance = 0, defaultMethod = 'wallet', discountCode = '', onClose, onPay }) {
     if (!open) return null;                // unmounting resets all form state

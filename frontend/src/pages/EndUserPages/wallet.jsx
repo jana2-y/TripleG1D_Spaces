@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wallet as WalletIcon, Receipt, Gift } from 'lucide-react';
+import { Wallet as WalletIcon, Receipt, Gift, CreditCard, PlusCircle, CheckCircle2 } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
@@ -15,18 +15,54 @@ import { POINTS_PER_EGP } from '../../api/points';
 import { getBookingState } from '../../utils/bookingState';
 import { realBookings, summarize, formatDay, rewardStatus } from '../../utils/accountState';
 import '../../styles/account.css';
+import '../../styles/coach.css';
+
+const QUICK_TOPUP_AMOUNTS = [100, 250, 500, 1000];
+
+const digitsOnly = (v) => String(v || '').replace(/\D/g, '');
+const formatCardNumber = (v) => digitsOnly(v).slice(0, 16).replace(/(.{4})/g, '$1 ').trim();
+const formatExpiryDate = (v) => {
+    const d = digitsOnly(v).slice(0, 4);
+    return d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+};
+const isValidFutureExpiry = (v) => {
+    const m = /^(\d{2})\/(\d{2})$/.exec(String(v || '').trim());
+    if (!m) return false;
+    const month = Number(m[1]);
+    const year = 2000 + Number(m[2]);
+    if (month < 1 || month > 12) return false;
+    const now = new Date();
+    return year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
+};
+
+const fetchWalletTopUps = async () => {
+    if (typeof window.TripleG1D_API?.getWalletTransactions === 'function') {
+        const res = await window.TripleG1D_API.getWalletTransactions();
+        return Array.isArray(res) ? res : (res?.data ?? []);
+    }
+    return [];
+};
 
 export default function Wallet() {
-    const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
+    const { data: user, setData: setUser, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
     const { data: bookings, loading, error, reload } = useAsync(getBookings, []);
+    const { data: topUpList, setData: setTopUpList, reload: reloadTopUps } = useAsync(fetchWalletTopUps, []);
 
-    const payments = useMemo(
-        () =>
-            realBookings(bookings)
-                .filter((b) => b.price != null)
-                .sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)),
-        [bookings]
-    );
+    const payments = useMemo(() => {
+        const bookingPayments = realBookings(bookings).filter((b) => b.price != null);
+        const topUpPayments = (topUpList || []).map((t) => ({
+            id: t.id || `topup-${t.rawId || t.createdAt}`,
+            title: t.title || t.description || 'Visa Top-Up',
+            startsAt: t.startsAt || t.createdAt || new Date().toISOString(),
+            price: Number(t.amount ?? t.price ?? 0),
+            paymentMethod: t.paymentMethod || 'Visa Card',
+            isTopUp: true,
+        }));
+        return [...topUpPayments, ...bookingPayments].sort(
+            (a, b) => new Date(b.startsAt) - new Date(a.startsAt)
+        );
+    }, [bookings, topUpList]);
+
     const stats = useMemo(() => summarize(bookings), [bookings]);
 
     // same points as the rewards page
@@ -37,6 +73,16 @@ export default function Wallet() {
     const [redeemError, setRedeemError] = useState(null);
     const [redeemOk, setRedeemOk] = useState(null);   // { text, at }
 
+    // Visa Card Top-Up state
+    const [topUpAmount, setTopUpAmount] = useState('250');
+    const [cardHolderName, setCardHolderName] = useState('');
+    const [cardNumber, setCardNumber] = useState('');
+    const [expiry, setExpiry] = useState('');
+    const [cvv, setCvv] = useState('');
+    const [topUpBusy, setTopUpBusy] = useState(false);
+    const [topUpError, setTopUpError] = useState(null);
+    const [topUpNotice, setTopUpNotice] = useState(null);
+
     // the success message disappears after 3 seconds
     useEffect(() => {
         if (!redeemOk) return;
@@ -44,8 +90,13 @@ export default function Wallet() {
         return () => clearTimeout(id);
     }, [redeemOk]);
 
-    const isGuest = user?.role === 'EXTERNAL_GUEST';
-    const baseCredit = isGuest ? 0 : Number(user?.universityCredit || 0);
+    useEffect(() => {
+        if (!topUpNotice) return;
+        const id = setTimeout(() => setTopUpNotice(null), 4000);
+        return () => clearTimeout(id);
+    }, [topUpNotice]);
+
+    const baseCredit = Number(user?.universityCredit || 0);
     const balance = baseCredit + points.bonus;
 
     const entered = Number(amount);
@@ -67,8 +118,66 @@ export default function Wallet() {
         }
     };
 
+    const handleVisaTopUp = async (e) => {
+        e.preventDefault();
+        setTopUpError(null);
+        setTopUpNotice(null);
+
+        const numTopUp = Number(topUpAmount);
+        if (!Number.isFinite(numTopUp) || numTopUp < 10 || numTopUp > 50000) {
+            return setTopUpError('Enter a top-up amount between 10 and 50,000 EGP.');
+        }
+        if (cardHolderName.trim().length < 3) {
+            return setTopUpError('Enter the cardholder name (at least 3 characters).');
+        }
+        if (digitsOnly(cardNumber).length !== 16) {
+            return setTopUpError('Visa card number must be 16 digits.');
+        }
+        if (!isValidFutureExpiry(expiry)) {
+            return setTopUpError('Enter a valid future expiry date in MM/YY format.');
+        }
+        if (digitsOnly(cvv).length !== 3) {
+            return setTopUpError('Enter a 3-digit CVV.');
+        }
+
+        setTopUpBusy(true);
+        try {
+            const res = await window.TripleG1D_API.topUpWallet({
+                amount: numTopUp,
+                cardHolderName: cardHolderName.trim(),
+                cardNumber: digitsOnly(cardNumber),
+                expiry: expiry.trim(),
+                cvv: digitsOnly(cvv),
+            });
+
+            const updatedCredit = Number(res?.universityCredit ?? res?.user?.universityCredit ?? (baseCredit + numTopUp));
+            if (user) {
+                setUser({
+                    ...user,
+                    universityCredit: updatedCredit,
+                });
+            }
+
+            if (res?.transaction) {
+                setTopUpList((prev) => [res.transaction, ...(prev || [])]);
+            } else {
+                reloadTopUps();
+            }
+
+            setTopUpNotice(res?.message || `Added EGP ${numTopUp.toFixed(2)} to your wallet via Visa Card!`);
+            setCardNumber('');
+            setExpiry('');
+            setCvv('');
+            reloadUser();
+        } catch (err) {
+            setTopUpError(err.message || 'Could not complete wallet top-up.');
+        } finally {
+            setTopUpBusy(false);
+        }
+    };
+
     const failed = userError || error;
-    const retry = () => { reloadUser(); reload(); };
+    const retry = () => { reloadUser(); reload(); reloadTopUps(); };
 
     return (
         <div className="acct acct--fit">
@@ -104,6 +213,131 @@ export default function Wallet() {
                                     </small>
                                 </div>
                             </div>
+                        </section>
+
+                        {/* ----- Add Money via Visa Card ----- */}
+                        <section className="card">
+                            <h2 className="acct-card__title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <CreditCard size={19} strokeWidth={1.8} /> Add Money via Visa Card
+                            </h2>
+
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.9rem' }}>
+                                {QUICK_TOPUP_AMOUNTS.map((preset) => {
+                                    const active = Number(topUpAmount) === preset;
+                                    return (
+                                        <button
+                                            key={preset}
+                                            type="button"
+                                            className={`btn ${active ? 'btn--maroon' : 'btn--sand'}`}
+                                            style={{ padding: '0.4rem 0.85rem', fontSize: '0.82rem' }}
+                                            onClick={() => {
+                                                setTopUpAmount(String(preset));
+                                                setTopUpError(null);
+                                            }}
+                                        >
+                                            + EGP {preset}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <form onSubmit={handleVisaTopUp} style={{ display: 'grid', gap: '0.85rem' }}>
+                                <div className="coach-grid">
+                                    <Field label="Amount to add (EGP)" htmlFor="topup-amount">
+                                        <TextInput
+                                            id="topup-amount"
+                                            type="number"
+                                            min="10"
+                                            max="50000"
+                                            step="1"
+                                            required
+                                            placeholder="e.g. 250"
+                                            value={topUpAmount}
+                                            onChange={(e) => {
+                                                setTopUpAmount(e.target.value);
+                                                setTopUpError(null);
+                                            }}
+                                        />
+                                    </Field>
+
+                                    <Field label="Cardholder name" htmlFor="topup-holder">
+                                        <TextInput
+                                            id="topup-holder"
+                                            autoComplete="cc-name"
+                                            required
+                                            placeholder="Name on Visa card"
+                                            value={cardHolderName}
+                                            onChange={(e) => {
+                                                setCardHolderName(e.target.value);
+                                                setTopUpError(null);
+                                            }}
+                                        />
+                                    </Field>
+
+                                    <Field label="Visa card number (16 digits)" htmlFor="topup-number">
+                                        <TextInput
+                                            id="topup-number"
+                                            inputMode="numeric"
+                                            autoComplete="cc-number"
+                                            required
+                                            placeholder="0000 0000 0000 0000"
+                                            value={cardNumber}
+                                            onChange={(e) => {
+                                                setCardNumber(formatCardNumber(e.target.value));
+                                                setTopUpError(null);
+                                            }}
+                                        />
+                                    </Field>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                                        <Field label="Expiry (MM/YY)" htmlFor="topup-exp">
+                                            <TextInput
+                                                id="topup-exp"
+                                                inputMode="numeric"
+                                                autoComplete="cc-exp"
+                                                required
+                                                placeholder="MM/YY"
+                                                value={expiry}
+                                                onChange={(e) => {
+                                                    setExpiry(formatExpiryDate(e.target.value));
+                                                    setTopUpError(null);
+                                                }}
+                                            />
+                                        </Field>
+
+                                        <Field label="CVV (3 digits)" htmlFor="topup-cvv">
+                                            <TextInput
+                                                id="topup-cvv"
+                                                type="password"
+                                                inputMode="numeric"
+                                                autoComplete="cc-csc"
+                                                required
+                                                placeholder="•••"
+                                                maxLength={3}
+                                                value={cvv}
+                                                onChange={(e) => {
+                                                    setCvv(digitsOnly(e.target.value).slice(0, 3));
+                                                    setTopUpError(null);
+                                                }}
+                                            />
+                                        </Field>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                    <button type="submit" className="btn btn--maroon" disabled={topUpBusy}>
+                                        <PlusCircle size={16} />
+                                        {topUpBusy ? 'Processing Visa Top-Up…' : `Add EGP ${Number(topUpAmount || 0).toFixed(2)} to Wallet`}
+                                    </button>
+                                </div>
+                            </form>
+
+                            {topUpError && <p className="auth__error" role="alert">{topUpError}</p>}
+                            {topUpNotice && (
+                                <p className="auth__notice" role="status" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                    <CheckCircle2 size={18} /> {topUpNotice}
+                                </p>
+                            )}
                         </section>
 
                         {/* ----- redeem points ----- */}
@@ -153,17 +387,20 @@ export default function Wallet() {
                             ) : (
                                 <ul className="acct-list acct-scroll">
                                     {payments.map((b) => {
-                                        const cancelled = getBookingState(b) === 'cancelled';
+                                        const isTopUp = Boolean(b.isTopUp);
+                                        const cancelled = !isTopUp && getBookingState(b) === 'cancelled';
                                         return (
                                             <li key={b.id} className={`acct-row ${cancelled ? 'acct-row--cancelled' : ''}`}>
-                                                <span className="acct-row__icon"><Receipt size={18} strokeWidth={1.8} /></span>
+                                                <span className="acct-row__icon">
+                                                    {isTopUp ? <CreditCard size={18} strokeWidth={1.8} /> : <Receipt size={18} strokeWidth={1.8} />}
+                                                </span>
                                                 <div className="acct-row__body">
                                                     <strong>{b.title}</strong>
                                                     <small>{formatDay(b.startsAt)} · {b.paymentMethod ?? 'Payment'}</small>
                                                 </div>
                                                 <div className="acct-row__end">
-                                                    <b>EGP {b.price.toFixed(2)}</b>
-                                                    {cancelled && <small>Cancelled</small>}
+                                                    <b>{isTopUp ? '+' : ''}EGP {Number(b.price || 0).toFixed(2)}</b>
+                                                    {isTopUp ? <small>Wallet Top-Up</small> : cancelled && <small>Cancelled</small>}
                                                 </div>
                                             </li>
                                         );

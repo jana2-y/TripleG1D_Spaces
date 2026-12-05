@@ -11,6 +11,7 @@ enum Campus {
   GIU
   GUC
   BERLIN
+  ULM
 }
 
 enum Role {
@@ -43,8 +44,10 @@ enum BookingStatus {
 enum PaymentStatus {
   PENDING
   COMPLETED
+  PAID
   FAILED
   REFUNDED
+  CANCELLED
 }
 
 enum TaskType {
@@ -111,6 +114,7 @@ model User {
   createdAt         DateTime  @default(now())
 
   bookings           Booking[]
+  transactions       Transaction[]
   waitlists          Waitlist[]
   coachedPrograms    TrainingProgram[]   @relation("CoachPrograms")
   programEnrollments ProgramEnrollment[]
@@ -125,9 +129,9 @@ model Schedule {
   id          Int       @id @default(autoincrement())
   facilityId  Int
   date        DateTime  @db.Date
-  startTime   String    // e.g., "14:00"
-  endTime     String    // e.g., "15:30"
-  durationHrs Float     @default(1.5)
+  startTime   String    // e.g., "17:00"
+  endTime     String    // e.g., "18:00"
+  durationHrs Float     @default(1.0)
   isAvailable Boolean   @default(true)
   blockReason String?   // e.g., "TOURNAMENT", "EXAM_HALL"
 
@@ -160,19 +164,22 @@ model Booking {
   @@map("bookings_table")
 }
 
-// 5. TRANSACTIONS TABLE (With Dual Gateway & 20% Maintenance Revenue Split)
+// 5. TRANSACTIONS TABLE (With Dual Gateway, Wallet Top-Ups & 20% Maintenance Revenue Split)
 model Transaction {
   id                 Int           @id @default(autoincrement())
-  bookingId          Int           @unique
+  userId             Int?
+  bookingId          Int?          @unique
   amount             Decimal       @db.Decimal(10, 2)
   maintenanceFundCut Decimal       @default(0.00) @db.Decimal(10, 2)
   netFacilityRevenue Decimal       @default(0.00) @db.Decimal(10, 2)
-  paymentMethod      String        // "UNIVERSITY_CREDIT", "PAYMOB", "STRIPE"
+  paymentMethod      String        // "UNIVERSITY_CREDIT", "WALLET", "CARD", "VISA", "CASH"
   paymentStatus      PaymentStatus @default(PENDING)
   transactionRef     String?       @unique
+  description        String?
   createdAt          DateTime      @default(now())
 
-  booking            Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user               User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  booking            Booking?      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@map("transactions_table")
 }
@@ -231,6 +238,9 @@ model TrainingProgram {
   floor         String?
   room          String?
   cost          Decimal             @default(0.00) @db.Decimal(10, 2)
+  studentPrice  Decimal             @default(0.00) @db.Decimal(10, 2)
+  externalCost  Decimal?            @db.Decimal(10, 2)
+  externalPrice Decimal?            @db.Decimal(10, 2)
   isActive      Boolean             @default(true)
   createdAt     DateTime            @default(now())
 
@@ -271,7 +281,11 @@ model CampusEvent {
   startTime     String
   endTime       String
   capacity      Int                 @default(64)
+  isFree        Boolean             @default(false)
   entryFee      Decimal             @default(0.00) @db.Decimal(10, 2)
+  studentPrice  Decimal?            @db.Decimal(10, 2)
+  staffPrice    Decimal?            @db.Decimal(10, 2)
+  externalPrice Decimal?            @db.Decimal(10, 2)
   prizePool     String?
   image         String?             @db.LongText
   organizer     String              @default("GIU Athletics Office")

@@ -22,14 +22,19 @@ const DEFAULT_EVENTS = [
     title: 'GIU Open Padel Championship 2026',
     description: 'Double-elimination collegiate padel championship across GIU Padel Courts. Open to doubles pairs across all faculties with official referees.',
     category: 'TOURNAMENT',
-    categoryLabel: 'Tournament',
+    categoryLabel: 'Tennis & Padel Tournament',
     campus: 'GIU',
     venue: 'GIU Padel Court 1',
     date: '2026-11-28',
+    endDate: '2026-11-28',
     startTime: '14:00',
     endTime: '19:00',
     capacity: 32,
+    isFree: false,
     entryFee: 100.00,
+    studentPrice: 100.00,
+    staffPrice: 100.00,
+    externalPrice: 200.00,
     prizePool: '10,000 EGP + Championship Cup',
     image: svgEventBanner('#7a1128', '#3e0713', 'PADEL OPEN 2026', 'GIU CAMPUS • TOURNAMENT'),
     organizer: 'GIU Athletics Council',
@@ -43,10 +48,15 @@ const DEFAULT_EVENTS = [
     campus: 'GUC',
     venue: 'GUC Main Football Pitch',
     date: '2026-12-04',
+    endDate: '2026-12-04',
     startTime: '17:00',
     endTime: '20:30',
     capacity: 100,
+    isFree: true,
     entryFee: 0.00,
+    studentPrice: 0.00,
+    staffPrice: 0.00,
+    externalPrice: 0.00,
     prizePool: 'Chancellor Varsity Shield',
     image: svgEventBanner('#184e3b', '#0c291f', 'INTER-CAMPUS DERBY', 'GUC MAIN PITCH • MATCHDAY'),
     organizer: 'GUC & GIU Sports Union',
@@ -56,14 +66,19 @@ const DEFAULT_EVENTS = [
     title: 'GIU 3x3 Sunset Basketball Showdown',
     description: 'Fast-paced FIBA 3x3 rules streetball tournament with live DJ, 3-point contest, and instant bracket tracking.',
     category: 'TOURNAMENT',
-    categoryLabel: 'Tournament',
+    categoryLabel: 'Basketball Tournament',
     campus: 'GIU',
     venue: 'GIU Main Sports Arena',
     date: '2026-12-11',
+    endDate: '2026-12-11',
     startTime: '16:00',
     endTime: '21:00',
     capacity: 48,
+    isFree: false,
     entryFee: 75.00,
+    studentPrice: 75.00,
+    staffPrice: 75.00,
+    externalPrice: 150.00,
     prizePool: '6,000 EGP + Gold Medals',
     image: svgEventBanner('#8c3d10', '#451d06', '3X3 BASKETBALL', 'GIU ARENA • SHOWDOWN'),
     organizer: 'GIU Student Athletics',
@@ -77,10 +92,15 @@ const DEFAULT_EVENTS = [
     campus: 'BERLIN',
     venue: 'Berlin Campus Innovation Hall',
     date: '2026-12-16',
+    endDate: '2026-12-16',
     startTime: '15:00',
     endTime: '18:00',
     capacity: 50,
+    isFree: true,
     entryFee: 0.00,
+    studentPrice: 0.00,
+    staffPrice: 0.00,
+    externalPrice: 0.00,
     prizePool: 'Pro Athlete Assessment + Certificate',
     image: svgEventBanner('#2c3e6b', '#141e36', 'SPORTS TECH LAB', 'GIU BERLIN • INNOVATION HALL'),
     organizer: 'GIU Berlin Innovation Hub',
@@ -95,64 +115,163 @@ const ensureDefaultEventsSeeded = async () => {
   }
 };
 
-const formatEvent = (ev, currentUserId = null) => {
+const normalizeCampus = (val) => {
+  if (!val) return 'GIU';
+  const v = String(val).toUpperCase().trim();
+  if (v.includes('BERLIN') || v.includes('GERMANY')) return 'BERLIN';
+  if (v.includes('GUC') || v.includes('CAIRO')) return 'GUC';
+  return 'GIU';
+};
+
+// Resolve logged-in user ID & role
+const resolveRequester = async (req) => {
+  const uid = Number(req.user?.id || req.query?.userId || req.body?.userId || 0);
+  const queryRole = req.user?.role || req.query?.role || req.body?.role || null;
+  if (!uid) {
+    return { id: null, role: queryRole ? String(queryRole).toUpperCase() : null };
+  }
+  if (req.user?.role && Number(req.user?.id) === uid) {
+    return { id: uid, role: String(req.user.role).toUpperCase() };
+  }
+  const u = await prisma.user.findUnique({
+    where: { id: uid },
+    select: { id: true, role: true },
+  });
+  return {
+    id: u?.id || uid,
+    role: u?.role ? String(u.role).toUpperCase() : (queryRole ? String(queryRole).toUpperCase() : null),
+  };
+};
+
+const isEventCompleted = (ev, now = new Date()) => {
+  const endDateStr = String(ev.endDate || ev.date || '').slice(0, 10);
+  const endTimeStr = String(ev.endTime || '23:59').trim();
+  const end = new Date(`${endDateStr}T${endTimeStr}`);
+  return !Number.isNaN(end.getTime()) && end < now;
+};
+
+const formatEvent = (ev, currentUserId = null, currentUserRole = null) => {
   const activeRegs = (ev.registrations || []).filter((r) => r.status === 'REGISTERED');
   const myReg = currentUserId
     ? activeRegs.find((r) => Number(r.userId) === Number(currentUserId))
     : null;
 
+  const isTournament =
+    String(ev.category || '').toUpperCase().includes('TOURNAMENT') ||
+    String(ev.categoryLabel || '').toUpperCase().includes('TOURNAMENT');
+
+  const studentPriceVal = ev.studentPrice != null
+    ? Number(ev.studentPrice)
+    : Number(ev.entryFee || 0);
+  const staffPriceVal = ev.staffPrice != null
+    ? Number(ev.staffPrice)
+    : studentPriceVal;
+  const externalPriceVal = ev.externalPrice != null
+    ? Number(ev.externalPrice)
+    : studentPriceVal;
+
+  const isFreeVal = Boolean(ev.isFree) || (studentPriceVal === 0 && externalPriceVal === 0);
+  const isExternalRole = String(currentUserRole || '').toUpperCase() === 'EXTERNAL_GUEST';
+  const effectiveEntryFee = isFreeVal ? 0 : (isExternalRole ? externalPriceVal : studentPriceVal);
+
+  const completed = isEventCompleted(ev) || String(ev.status || '').toUpperCase() === 'COMPLETED';
+
   return {
     id: ev.id,
     title: ev.title,
     description: ev.description,
-    category: ev.category,
+    category: isTournament ? 'TOURNAMENT' : ev.category,
     categoryLabel: ev.categoryLabel,
+    kind: isTournament ? 'TOURNAMENT' : 'EVENT',
+    type: isTournament ? 'TOURNAMENT' : 'EVENT',
+    eventType: isTournament ? 'TOURNAMENT' : 'EVENT',
+    isTournament,
     campus: ev.campus,
     venue: ev.venue,
     date: ev.date,
+    startDate: ev.date,
     endDate: ev.endDate || ev.date,
     startTime: ev.startTime,
     endTime: ev.endTime,
     capacity: ev.capacity,
     registeredCount: activeRegs.length,
     spotsLeft: Math.max(0, ev.capacity - activeRegs.length),
-    entryFee: Number(ev.entryFee || 0),
+    isFree: isFreeVal,
+    entryFee: effectiveEntryFee,
+    studentPrice: isFreeVal ? 0 : studentPriceVal,
+    staffPrice: isFreeVal ? 0 : staffPriceVal,
+    externalPrice: isFreeVal ? 0 : externalPriceVal,
+    studentCost: isFreeVal ? 0 : studentPriceVal,
+    externalCost: isFreeVal ? 0 : externalPriceVal,
     prizePool: ev.prizePool || '',
     image: ev.image || svgEventBanner('#7a1128', '#3e0713', ev.title.slice(0, 20).toUpperCase(), `${ev.campus} • ${ev.categoryLabel}`),
     organizer: ev.organizer,
     status: ev.status,
+    lifecycleStatus: completed ? 'COMPLETED' : 'ACTIVE',
+    isCompleted: completed,
     isRegistered: Boolean(myReg),
     teamName: myReg?.teamName || null,
+    registrations: activeRegs.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      teamName: r.teamName,
+      status: r.status,
+      createdAt: r.createdAt,
+      user: r.user || null,
+    })),
     createdAt: ev.createdAt,
   };
 };
 
-// GET /api/events
+// GET /api/events (Supports filtering by campus, category, type/kind/isTournament, and status)
 const getAllEvents = async (req, res) => {
   try {
     await ensureDefaultEventsSeeded();
-    const userId = req.user?.id || req.query?.userId;
-    const { campus, category } = req.query;
+    const requester = await resolveRequester(req);
+    const { campus, category, type, kind, isTournament, status } = req.query;
 
     const where = {};
-    if (campus && campus !== 'ALL') {
-      where.campus = String(campus).toUpperCase();
+    if (campus && String(campus).toUpperCase() !== 'ALL') {
+      where.campus = normalizeCampus(campus);
     }
-    if (category && category !== 'ALL') {
-      where.category = String(category).toUpperCase();
+
+    const typeFilter = String(type || kind || '').toUpperCase().trim();
+    if (isTournament === 'true' || isTournament === true || typeFilter === 'TOURNAMENT') {
+      where.category = 'TOURNAMENT';
+    } else if (isTournament === 'false' || isTournament === false || typeFilter === 'EVENT') {
+      where.category = { not: 'TOURNAMENT' };
+    } else if (category && String(category).toUpperCase() !== 'ALL') {
+      const catUpper = String(category).toUpperCase().trim();
+      if (catUpper === 'EVENT') {
+        where.category = { not: 'TOURNAMENT' };
+      } else {
+        where.category = catUpper;
+      }
     }
 
     const events = await prisma.campusEvent.findMany({
       where,
       include: {
         registrations: {
-          include: { user: { select: { id: true, fullName: true, email: true } } },
+          include: { user: { select: { id: true, fullName: true, email: true, phone: true, role: true } } },
         },
       },
       orderBy: { date: 'asc' },
     });
 
-    const data = events.map((ev) => formatEvent(ev, userId));
+    let data = events.map((ev) => formatEvent(ev, requester.id, requester.role));
+
+    if (status && String(status).toUpperCase() !== 'ALL') {
+      const statusUpper = String(status).toUpperCase().trim();
+      if (statusUpper === 'COMPLETED') {
+        data = data.filter((ev) => ev.isCompleted);
+      } else if (statusUpper === 'ACTIVE' || statusUpper === 'OPEN') {
+        data = data.filter((ev) => !ev.isCompleted && ev.status !== 'CLOSED' && ev.status !== 'CANCELLED');
+      } else {
+        data = data.filter((ev) => String(ev.status).toUpperCase() === statusUpper);
+      }
+    }
+
     res.status(200).json({
       message: 'Campus events fetched successfully',
       count: data.length,
@@ -163,63 +282,299 @@ const getAllEvents = async (req, res) => {
   }
 };
 
-// POST /api/events (Admin / Staff / Coach creates a new event)
+// GET /api/events/:eventId
+const getEventById = async (req, res) => {
+  try {
+    await ensureDefaultEventsSeeded();
+    const eventId = parseInt(req.params.eventId, 10);
+    if (isNaN(eventId)) {
+      return res.status(400).json({ message: 'Invalid event ID.' });
+    }
+
+    const requester = await resolveRequester(req);
+    const ev = await prisma.campusEvent.findUnique({
+      where: { id: eventId },
+      include: {
+        registrations: {
+          include: { user: { select: { id: true, fullName: true, email: true, phone: true, role: true } } },
+        },
+      },
+    });
+
+    if (!ev) {
+      return res.status(404).json({ message: 'Event not found.' });
+    }
+
+    const formatted = formatEvent(ev, requester.id, requester.role);
+    res.status(200).json({
+      message: 'Event fetched successfully',
+      data: formatted,
+      event: formatted,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to fetch event', error: error.message });
+  }
+};
+
+// POST /api/events (Admin creates a new Event or Tournament with dual pricing)
 const createEvent = async (req, res) => {
   try {
     const {
       title,
       description,
-      category = 'TOURNAMENT',
-      categoryLabel = 'Tournament',
+      category,
+      categoryLabel,
+      kind,
+      type,
+      isTournament,
+      sport,
       campus = 'GIU',
-      venue = 'GIU Padel Court 1',
+      venue = 'Panorama',
       date,
+      startDate,
       endDate,
       startTime = '14:00',
       endTime = '18:00',
       capacity = 32,
-      entryFee = 0,
+      isFree,
+      entryFee,
+      studentPrice,
+      studentCost,
+      staffPrice,
+      externalPrice,
+      externalCost,
+      guestPrice,
       prizePool = '',
       image,
       organizer = 'GIU Athletics Office',
+      status = 'OPEN',
     } = req.body;
 
-    if (!title || !description || !date) {
-      return res.status(400).json({ message: 'Title, description, and event date are required.' });
+    const resolvedDate = date || startDate;
+    if (!title || !description || !resolvedDate) {
+      return res.status(400).json({ message: 'Title, description, and start date are required.' });
     }
 
-    const normalizedCampus = ['GIU', 'GUC', 'BERLIN'].includes(String(campus).toUpperCase())
-      ? String(campus).toUpperCase()
-      : 'GIU';
+    const cleanStartDate = String(resolvedDate).slice(0, 10);
+    const cleanEndDate = endDate ? String(endDate).slice(0, 10) : cleanStartDate;
+    if (cleanEndDate < cleanStartDate) {
+      return res.status(400).json({ message: 'The end date must be on or after the start date.' });
+    }
+
+    const tournamentFlag =
+      Boolean(isTournament) ||
+      String(kind || type || category || '').toUpperCase() === 'TOURNAMENT';
+
+    const resolvedCategory = tournamentFlag
+      ? 'TOURNAMENT'
+      : String(category || 'SHOWCASE').toUpperCase();
+
+    const resolvedCategoryLabel = categoryLabel
+      ? String(categoryLabel).trim()
+      : tournamentFlag
+        ? (sport ? `${sport} Tournament` : 'Tournament')
+        : String(category || 'Event');
+
+    const rawStudent = studentPrice ?? studentCost ?? staffPrice ?? entryFee ?? 0;
+    const rawExternal = externalPrice ?? externalCost ?? guestPrice ?? entryFee ?? rawStudent;
+
+    const isFreeBool = isFree !== undefined
+      ? Boolean(isFree)
+      : (Number(rawStudent) === 0 && Number(rawExternal) === 0);
+
+    const studentPriceNum = isFreeBool ? 0 : Math.max(0, Number(rawStudent || 0));
+    const staffPriceNum = isFreeBool ? 0 : Math.max(0, Number(staffPrice ?? studentPriceNum));
+    const externalPriceNum = isFreeBool ? 0 : Math.max(0, Number(rawExternal || 0));
+
+    const normalizedCampus = normalizeCampus(campus);
 
     const created = await prisma.campusEvent.create({
       data: {
         title: String(title).trim(),
         description: String(description).trim(),
-        category: String(category).toUpperCase(),
-        categoryLabel: String(categoryLabel || category),
+        category: resolvedCategory,
+        categoryLabel: resolvedCategoryLabel,
         campus: normalizedCampus,
-        venue: String(venue).trim(),
-        date: String(date).slice(0, 10),
-        endDate: endDate ? String(endDate).slice(0, 10) : String(date).slice(0, 10),
+        venue: String(venue || 'Campus Venue').trim(),
+        date: cleanStartDate,
+        endDate: cleanEndDate,
         startTime: String(startTime),
         endTime: String(endTime),
         capacity: Number(capacity || 32),
-        entryFee: Number(entryFee || 0),
+        isFree: isFreeBool,
+        entryFee: studentPriceNum,
+        studentPrice: studentPriceNum,
+        staffPrice: staffPriceNum,
+        externalPrice: externalPriceNum,
         prizePool: prizePool ? String(prizePool).trim() : null,
-        image: image || svgEventBanner('#7a1128', '#3e0713', String(title).slice(0, 20).toUpperCase(), `${normalizedCampus} • ${categoryLabel}`),
-        organizer: String(organizer).trim(),
-        status: 'OPEN',
+        image: image || svgEventBanner('#7a1128', '#3e0713', String(title).slice(0, 20).toUpperCase(), `${normalizedCampus} • ${resolvedCategoryLabel}`),
+        organizer: String(organizer || 'GIU Athletics Office').trim(),
+        status: String(status || 'OPEN').toUpperCase(),
       },
       include: { registrations: true },
     });
 
+    const formatted = formatEvent(created, req.user?.id, req.user?.role);
     res.status(201).json({
-      message: 'Campus event created successfully!',
-      data: formatEvent(created, req.user?.id),
+      message: `${tournamentFlag ? 'Tournament' : 'Campus event'} created successfully!`,
+      data: formatted,
+      event: formatted,
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to create event', error: error.message });
+  }
+};
+
+// PATCH / PUT /api/events/:eventId (Admin edits an Event or Tournament)
+const updateEvent = async (req, res) => {
+  try {
+    const eventId = parseInt(req.params.eventId, 10);
+    if (isNaN(eventId)) {
+      return res.status(400).json({ message: 'Invalid event ID.' });
+    }
+
+    const existing = await prisma.campusEvent.findUnique({ where: { id: eventId } });
+    if (!existing) {
+      return res.status(404).json({ message: 'Event not found.' });
+    }
+
+    const {
+      title,
+      description,
+      category,
+      categoryLabel,
+      kind,
+      type,
+      isTournament,
+      campus,
+      venue,
+      date,
+      startDate,
+      endDate,
+      startTime,
+      endTime,
+      capacity,
+      isFree,
+      entryFee,
+      studentPrice,
+      studentCost,
+      staffPrice,
+      externalPrice,
+      externalCost,
+      prizePool,
+      image,
+      organizer,
+      status,
+    } = req.body;
+
+    const data = {};
+    if (title !== undefined && String(title).trim()) data.title = String(title).trim();
+    if (description !== undefined && String(description).trim()) data.description = String(description).trim();
+
+    if (isTournament !== undefined || kind !== undefined || type !== undefined || category !== undefined) {
+      const tournamentFlag =
+        isTournament === true ||
+        String(kind || type || category || '').toUpperCase() === 'TOURNAMENT';
+      if (tournamentFlag) {
+        data.category = 'TOURNAMENT';
+      } else if (category) {
+        data.category = String(category).toUpperCase();
+      }
+    }
+    if (categoryLabel !== undefined) data.categoryLabel = String(categoryLabel).trim();
+    if (campus !== undefined) data.campus = normalizeCampus(campus);
+    if (venue !== undefined) data.venue = String(venue).trim();
+    if (date !== undefined || startDate !== undefined) {
+      data.date = String(date || startDate).slice(0, 10);
+    }
+    if (endDate !== undefined) {
+      data.endDate = endDate ? String(endDate).slice(0, 10) : data.date || existing.date;
+    }
+    if (startTime !== undefined) data.startTime = String(startTime);
+    if (endTime !== undefined) data.endTime = String(endTime);
+    if (capacity !== undefined) data.capacity = Number(capacity);
+
+    if (isFree !== undefined) {
+      data.isFree = Boolean(isFree);
+      if (data.isFree) {
+        data.entryFee = 0;
+        data.studentPrice = 0;
+        data.staffPrice = 0;
+        data.externalPrice = 0;
+      }
+    }
+
+    if (!data.isFree) {
+      const nextStudent = studentPrice ?? studentCost ?? entryFee;
+      if (nextStudent !== undefined) {
+        const sp = Math.max(0, Number(nextStudent));
+        data.studentPrice = sp;
+        data.entryFee = sp;
+        if (staffPrice === undefined) data.staffPrice = sp;
+      }
+      if (staffPrice !== undefined) {
+        data.staffPrice = Math.max(0, Number(staffPrice));
+      }
+      const nextExternal = externalPrice ?? externalCost;
+      if (nextExternal !== undefined) {
+        data.externalPrice = Math.max(0, Number(nextExternal));
+      }
+    }
+
+    if (prizePool !== undefined) data.prizePool = prizePool ? String(prizePool).trim() : null;
+    if (image !== undefined && image) data.image = String(image);
+    if (organizer !== undefined) data.organizer = String(organizer).trim();
+    if (status !== undefined) data.status = String(status).toUpperCase();
+
+    const updated = await prisma.campusEvent.update({
+      where: { id: eventId },
+      data,
+      include: { registrations: true },
+    });
+
+    const formatted = formatEvent(updated, req.user?.id, req.user?.role);
+    res.status(200).json({
+      message: `"${updated.title}" updated successfully.`,
+      data: formatted,
+      event: formatted,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to update event', error: error.message });
+  }
+};
+
+// PATCH /api/events/:eventId/status (Toggle status OPEN / CLOSED / COMPLETED / CANCELLED)
+const updateEventStatus = async (req, res) => {
+  try {
+    const eventId = parseInt(req.params.eventId, 10);
+    if (isNaN(eventId)) {
+      return res.status(400).json({ message: 'Invalid event ID.' });
+    }
+
+    const existing = await prisma.campusEvent.findUnique({ where: { id: eventId } });
+    if (!existing) {
+      return res.status(404).json({ message: 'Event not found.' });
+    }
+
+    const rawNext = req.body?.status;
+    const nextStatus = rawNext
+      ? String(rawNext).toUpperCase()
+      : (existing.status === 'OPEN' ? 'COMPLETED' : 'OPEN');
+
+    const updated = await prisma.campusEvent.update({
+      where: { id: eventId },
+      data: { status: nextStatus },
+      include: { registrations: true },
+    });
+
+    const formatted = formatEvent(updated, req.user?.id, req.user?.role);
+    res.status(200).json({
+      message: `Event status updated to ${nextStatus}.`,
+      data: formatted,
+      event: formatted,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to update event status', error: error.message });
   }
 };
 
@@ -259,18 +614,49 @@ const registerForEvent = async (req, res) => {
       return res.status(400).json({ message: 'This event has reached full capacity.' });
     }
 
-    const fee = Number(event.entryFee || 0);
+    // Role-based event/tournament fee calculation
     const isGuest = user.role === 'EXTERNAL_GUEST';
+    const studentFee = event.studentPrice != null ? Number(event.studentPrice) : Number(event.entryFee || 0);
+    const externalFee = event.externalPrice != null ? Number(event.externalPrice) : studentFee;
+    const fee = event.isFree ? 0 : (isGuest ? externalFee : studentFee);
 
-    if (!isGuest && fee > 0 && Number(user.universityCredit) < fee) {
+    // 3 Clean Payment Methods: WALLET (UNIVERSITY_CREDIT), VISA CARD (CARD), or CASH
+    const rawMethod = String(req.body?.paymentMethod || teamName || '').toUpperCase().trim();
+    const isCashPayment = rawMethod.includes('CASH');
+    const isCardPayment =
+      rawMethod.includes('CARD') ||
+      rawMethod.includes('VISA') ||
+      rawMethod.includes('PAYMOB') ||
+      rawMethod.includes('STRIPE');
+
+    let paymentMethod = 'UNIVERSITY_CREDIT';
+    let txStatus = 'PAID';
+    if (isCashPayment) {
+      paymentMethod = 'CASH';
+      txStatus = 'PENDING';
+    } else if (isCardPayment) {
+      paymentMethod = 'CARD';
+      txStatus = 'PAID';
+    } else {
+      paymentMethod = 'UNIVERSITY_CREDIT';
+      txStatus = 'PAID';
+    }
+
+    if (paymentMethod === 'UNIVERSITY_CREDIT' && fee > 0 && Number(user.universityCredit) < fee) {
       return res.status(400).json({
-        message: `Insufficient University Credit for entry fee (${fee.toFixed(2)} EGP). Available: ${Number(user.universityCredit).toFixed(2)} EGP.`,
+        message: `Insufficient Wallet Balance for entry fee (${fee.toFixed(2)} EGP). Available: ${Number(user.universityCredit).toFixed(2)} EGP.`,
       });
     }
 
+    // Ignore payment gateway tokens if passed in the teamName parameter
+    const cleanTeamName =
+      teamName && !['UNIVERSITY_CREDIT', 'WALLET', 'CARD', 'VISA', 'PAYMOB_CARD', 'PAYMOB', 'STRIPE', 'INSTAPAY', 'CASH'].includes(String(teamName).toUpperCase())
+        ? String(teamName).trim()
+        : null;
+
     const result = await prisma.$transaction(async (tx) => {
       let updatedUser = user;
-      if (!isGuest && fee > 0) {
+      if (paymentMethod === 'UNIVERSITY_CREDIT' && fee > 0) {
         updatedUser = await tx.user.update({
           where: { id: userId },
           data: {
@@ -285,16 +671,32 @@ const registerForEvent = async (req, res) => {
         });
       }
 
+      if (fee > 0) {
+        await tx.transaction.create({
+          data: {
+            userId,
+            bookingId: null,
+            amount: fee,
+            maintenanceFundCut: 0,
+            netFacilityRevenue: fee,
+            paymentMethod,
+            paymentStatus: txStatus,
+            transactionRef: `EVENT-${eventId}-${paymentMethod}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            description: `Event Registration (${paymentMethod}): ${event.title}`,
+          },
+        });
+      }
+
       const registration = existing
         ? await tx.eventRegistration.update({
           where: { id: existing.id },
-          data: { status: 'REGISTERED', teamName: teamName || null },
+          data: { status: 'REGISTERED', teamName: cleanTeamName },
         })
         : await tx.eventRegistration.create({
           data: {
             userId,
             eventId,
-            teamName: teamName ? String(teamName).trim() : null,
+            teamName: cleanTeamName,
             status: 'REGISTERED',
           },
         });
@@ -304,6 +706,7 @@ const registerForEvent = async (req, res) => {
 
     res.status(201).json({
       message: `Registered for ${event.title}! +25 reward points earned.`,
+      amountCharged: fee,
       registration: result.registration,
       user: {
         id: result.updatedUser.id,
@@ -331,8 +734,11 @@ const unregisterFromEvent = async (req, res) => {
       return res.status(404).json({ message: 'Active event registration not found.' });
     }
 
-    const fee = Number(existing.event.entryFee || 0);
     const user = await prisma.user.findUnique({ where: { id: userId } });
+    const studentFee = existing.event.studentPrice != null
+      ? Number(existing.event.studentPrice)
+      : Number(existing.event.entryFee || 0);
+    const fee = existing.event.isFree ? 0 : studentFee;
     const refund = user && user.role !== 'EXTERNAL_GUEST' ? fee : 0;
 
     const updatedUser = await prisma.$transaction(async (tx) => {
@@ -360,12 +766,32 @@ const unregisterFromEvent = async (req, res) => {
   }
 };
 
-// DELETE /api/events/:eventId
+// DELETE /api/events/:eventId (Safely deletes dependent EventRegistration records first in a transaction)
 const deleteEvent = async (req, res) => {
   try {
     const eventId = parseInt(req.params.eventId, 10);
-    await prisma.campusEvent.delete({ where: { id: eventId } });
-    res.status(200).json({ message: 'Event deleted successfully.' });
+    if (isNaN(eventId)) {
+      return res.status(400).json({ message: 'Invalid event ID.' });
+    }
+
+    const existing = await prisma.campusEvent.findUnique({ where: { id: eventId } });
+    if (!existing) {
+      return res.status(404).json({ message: 'Event not found.' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.eventRegistration.deleteMany({
+        where: { eventId },
+      });
+      await tx.campusEvent.delete({
+        where: { id: eventId },
+      });
+    });
+
+    res.status(200).json({
+      message: `"${existing.title}" deleted successfully.`,
+      deletedId: eventId,
+    });
   } catch (error) {
     res.status(500).json({ message: 'Failed to delete event', error: error.message });
   }
@@ -373,7 +799,10 @@ const deleteEvent = async (req, res) => {
 
 module.exports = {
   getAllEvents,
+  getEventById,
   createEvent,
+  updateEvent,
+  updateEventStatus,
   registerForEvent,
   unregisterFromEvent,
   deleteEvent,

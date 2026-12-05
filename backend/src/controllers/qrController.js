@@ -226,7 +226,7 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
     }
 
     const [transactions, tasks, facilities, waitlistCount, recentBookings, totalUsers, totalPrograms, totalEvents] = await Promise.all([
-      prisma.transaction.findMany({ where: { paymentStatus: 'COMPLETED' } }),
+      prisma.transaction.findMany({ where: { paymentStatus: { in: ['COMPLETED', 'PAID'] }, bookingId: { not: null } } }),
       prisma.staffTask.findMany({
         include: { facility: { select: { id: true, name: true, campus: true } } },
         orderBy: { createdAt: 'desc' },
@@ -400,10 +400,32 @@ const updateUserAdmin = async (req, res) => {
     } = req.body;
 
     const data = {};
-    if (fullName !== undefined && String(fullName).trim()) data.fullName = String(fullName).trim();
-    if (phone !== undefined) data.phone = phone ? String(phone).trim() : null;
+    if (fullName !== undefined && String(fullName).trim()) {
+      const trimmedName = String(fullName).trim();
+      if (!/^[A-Za-z\u00C0-\u024F\u0600-\u06FF\s]+$/.test(trimmedName)) {
+        return res.status(400).json({ message: 'Full name must contain letters only.' });
+      }
+      data.fullName = trimmedName;
+    }
+    if (phone !== undefined) {
+      if (phone && String(phone).trim()) {
+        const cleanPhone = String(phone).replace(/\s+/g, '');
+        if (!/^\d{10,15}$/.test(cleanPhone)) {
+          return res.status(400).json({ message: 'Phone number must contain between 10 and 15 digits only.' });
+        }
+        const phoneTaken = await prisma.user.findFirst({
+          where: { phone: cleanPhone, NOT: { id: userId } },
+        });
+        if (phoneTaken) {
+          return res.status(409).json({ message: 'This phone number is already registered to another account.' });
+        }
+        data.phone = cleanPhone;
+      } else {
+        data.phone = null;
+      }
+    }
     if (faculty !== undefined) data.faculty = faculty ? String(faculty).trim() : null;
-    if (campus && ['GIU', 'GUC', 'BERLIN'].includes(String(campus).toUpperCase())) {
+    if (campus && ['GIU', 'GUC', 'BERLIN', 'ULM'].includes(String(campus).toUpperCase())) {
       data.campus = String(campus).toUpperCase();
     }
     if (universityId !== undefined) data.universityId = universityId ? String(universityId).trim() : null;
