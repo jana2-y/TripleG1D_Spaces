@@ -16,6 +16,7 @@ import { getBookingState } from '../../utils/bookingState';
 import { realBookings, summarize, formatDay, rewardStatus } from '../../utils/accountState';
 import '../../styles/account.css';
 import '../../styles/coach.css';
+import { notify } from '../../utils/notify';
 
 const QUICK_TOPUP_AMOUNTS = [100, 250, 500, 1000];
 
@@ -45,6 +46,7 @@ const fetchWalletTopUps = async () => {
 
 export default function Wallet() {
     const { data: user, setData: setUser, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
+    const currency = user?.campus === 'BERLIN' ? 'EUR' : 'EGP';      // GIU Berlin users see everything in euros
     const { data: bookings, loading, error, reload } = useAsync(getBookings, []);
     const { data: topUpList, setData: setTopUpList, reload: reloadTopUps } = useAsync(fetchWalletTopUps, []);
 
@@ -111,7 +113,8 @@ export default function Wallet() {
         try {
             const egp = points.redeem(entered);
             setRedeemError(null);
-            setRedeemOk({ text: `${entered} points redeemed. EGP ${egp.toFixed(2)} was added to your balance.`, at: Date.now() });
+            setRedeemOk({ text: `${entered} points redeemed. ${currency} ${egp.toFixed(2)} was added to your balance.`, at: Date.now() });
+            notify({ kind: 'info', title: 'Points added to your wallet', text: `${entered} points were redeemed for ${currency} ${egp.toFixed(2)}.`, to: '/wallet' });
             setAmount('');
         } catch (err) {
             setRedeemError(err.message);
@@ -125,7 +128,7 @@ export default function Wallet() {
 
         const numTopUp = Number(topUpAmount);
         if (!Number.isFinite(numTopUp) || numTopUp < 10 || numTopUp > 50000) {
-            return setTopUpError('Enter a top-up amount between 10 and 50,000 EGP.');
+            return setTopUpError(`Enter a top-up amount between 10 and 50,000 ${currency}.`);
         }
         if (cardHolderName.trim().length < 3) {
             return setTopUpError('Enter the cardholder name (at least 3 characters).');
@@ -164,13 +167,15 @@ export default function Wallet() {
                 reloadTopUps();
             }
 
-            setTopUpNotice(res?.message || `Added EGP ${numTopUp.toFixed(2)} to your wallet via Visa Card!`);
+            setTopUpNotice(res?.message || `Added ${currency} ${numTopUp.toFixed(2)} to your wallet via Visa Card!`);
             setCardNumber('');
             setExpiry('');
             setCvv('');
             reloadUser();
+            notify({ kind: 'info', title: 'Wallet topped up', text: `${currency} ${numTopUp.toFixed(2)} was added to your wallet with your Visa card.`, to: '/wallet' });
         } catch (err) {
             setTopUpError(err.message || 'Could not complete wallet top-up.');
+            notify({ kind: 'danger', title: 'Payment declined', text: `Your wallet top-up of ${currency} ${numTopUp.toFixed(2)} was declined.` });
         } finally {
             setTopUpBusy(false);
         }
@@ -180,7 +185,7 @@ export default function Wallet() {
     const retry = () => { reloadUser(); reload(); reloadTopUps(); };
 
     return (
-        <div className="acct acct--fit">
+        <div className="acct">
             <Header user={user} />
 
             <main className="container acct__main">
@@ -198,8 +203,8 @@ export default function Wallet() {
                                 <span className="wallet-tile__icon"><WalletIcon size={24} strokeWidth={1.8} /></span>
                                 <div>
                                     <p className="wallet-tile__label">Wallet balance</p>
-                                    <p className="wallet-tile__value">EGP {balance.toFixed(2)}</p>
-                                    <small className="wallet-tile__sub">Total spent: EGP {stats.spent.toFixed(2)}</small>
+                                    <p className="wallet-tile__value">{currency} {balance.toFixed(2)}</p>
+                                    <small className="wallet-tile__sub">Total spent: {currency} {stats.spent.toFixed(2)}</small>
                                 </div>
                             </div>
 
@@ -235,7 +240,7 @@ export default function Wallet() {
                                                 setTopUpError(null);
                                             }}
                                         >
-                                            + EGP {preset}
+                                            + {currency} {preset}
                                         </button>
                                     );
                                 })}
@@ -243,7 +248,7 @@ export default function Wallet() {
 
                             <form onSubmit={handleVisaTopUp} style={{ display: 'grid', gap: '0.85rem' }}>
                                 <div className="coach-grid">
-                                    <Field label="Amount to add (EGP)" htmlFor="topup-amount">
+                                    <Field label={`Amount to add (${currency})`} htmlFor="topup-amount">
                                         <TextInput
                                             id="topup-amount"
                                             type="number"
@@ -327,7 +332,7 @@ export default function Wallet() {
                                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                                     <button type="submit" className="btn btn--maroon" disabled={topUpBusy}>
                                         <PlusCircle size={16} />
-                                        {topUpBusy ? 'Processing Visa Top-Up…' : `Add EGP ${Number(topUpAmount || 0).toFixed(2)} to Wallet`}
+                                        {topUpBusy ? 'Processing Visa Top-Up…' : `Add ${currency} ${Number(topUpAmount || 0).toFixed(2)} to Wallet`}
                                     </button>
                                 </div>
                             </form>
@@ -359,7 +364,7 @@ export default function Wallet() {
 
                                 <div className="redeem__preview">
                                     <small>You will get</small>
-                                    <strong>EGP {preview}</strong>
+                                    <strong>{currency} {preview}</strong>
                                 </div>
 
                                 <button type="submit" className="btn btn--maroon redeem__btn" disabled={!valid}>
@@ -376,7 +381,7 @@ export default function Wallet() {
                             {redeemOk && <p className="auth__notice" role="status">{redeemOk.text}</p>}
                         </section>
 
-                        <section className="card acct-fill">
+                        <section className="card">
                             <h2 className="acct-card__title">Payment history</h2>
 
                             {payments.length === 0 ? (
@@ -385,7 +390,7 @@ export default function Wallet() {
                                     <Link to="/booking" className="btn btn--maroon">Book a session</Link>
                                 </div>
                             ) : (
-                                <ul className="acct-list acct-scroll">
+                                <ul className="acct-list" style={{ maxHeight: '24rem', overflowY: 'auto' }}>
                                     {payments.map((b) => {
                                         const isTopUp = Boolean(b.isTopUp);
                                         const cancelled = !isTopUp && getBookingState(b) === 'cancelled';
@@ -399,7 +404,7 @@ export default function Wallet() {
                                                     <small>{formatDay(b.startsAt)} · {b.paymentMethod ?? 'Payment'}</small>
                                                 </div>
                                                 <div className="acct-row__end">
-                                                    <b>{isTopUp ? '+' : ''}EGP {Number(b.price || 0).toFixed(2)}</b>
+                                                    <b>{isTopUp ? '+' : ''}{currency} {Number(b.price || 0).toFixed(2)}</b>
                                                     {isTopUp ? <small>Wallet Top-Up</small> : cancelled && <small>Cancelled</small>}
                                                 </div>
                                             </li>

@@ -26,6 +26,7 @@ import { logout } from '../../api/auth';
 import { campusLabel } from '../../api/adapters';
 import { summarize, rewardStatus } from '../../utils/accountState';
 import '../../styles/account.css';
+import { notify } from '../../utils/notify';
 
 const ROLE_LABELS = {
     STUDENT: 'Student',
@@ -100,6 +101,7 @@ function PasswordForm({ onClose }) {
         setBusy(true);
         try {
             await changePassword(pass);
+            notify({ kind: 'info', title: 'Password changed', text: 'Your password was changed successfully.', to: '/profile' });
             setDone(true);
         } catch (err) {
             setError(err.message);
@@ -172,6 +174,7 @@ export default function Profile() {
 
     const saveField = (field) => async (value) => {
         await updateContact(userKey, field, value);
+        notify({ kind: 'info', title: field === 'email' ? 'Email changed' : 'Phone number changed', text: `Your ${field === 'email' ? 'email' : 'phone number'} was changed successfully.`, to: '/profile' });
         setLocal(getOverrides(userKey));
     };
 
@@ -187,13 +190,13 @@ export default function Profile() {
     const details = user
         ? [
             { Icon: User, label: 'Full name', value: user.fullName },
-            { Icon: Mail, label: 'Email', value: user.email, edit: 'email' },
+            { Icon: Mail, label: 'Email', value: user.email, edit: isAdmin ? undefined : 'email' },
             { Icon: Phone, label: 'Phone', value: user.phone, edit: 'phone' },
             { Icon: Users, label: 'Role', value: ROLE_LABELS[user.role] ?? user.role },
-            { Icon: Hash, label: 'University ID', value: user.universityId },
+            { Icon: Hash, label: 'University ID', value: isAdmin ? null : user.universityId },
             { Icon: Contact, label: 'National ID / passport', value: user.nationalId },
             { Icon: GraduationCap, label: 'Faculty', value: user.faculty },
-            { Icon: MapPin, label: 'Campus', value: user.campus ? campusLabel(user.campus) : null },
+            { Icon: MapPin, label: 'Campus', value: !isAdmin && user.campus ? campusLabel(user.campus) : null },
         ].filter((d) => d.value)
         : [];
 
@@ -212,7 +215,7 @@ export default function Profile() {
                                 <h1 className="acct__title">{user.fullName}</h1>
                                 <p className="acct__sub">
                                     <span className="acct-chip">{ROLE_LABELS[user.role] ?? user.role}</span>
-                                    {user.campus && <span>{campusLabel(user.campus)}</span>}
+                                    {!isAdmin && user.campus && <span>{campusLabel(user.campus)}</span>}
                                 </p>
                             </div>
                             <button type="button" className="btn btn--danger acct-hero__out" onClick={signOut}>
@@ -238,7 +241,7 @@ export default function Profile() {
                             </section>
                         )}
 
-                        <div className="acct-grid" style={isAdmin ? { gridTemplateColumns: 'minmax(0, 1fr)' } : undefined}>
+                        <div className="acct-grid" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
                             <section className="card">
                                 <h2 className="acct-card__title">Account details</h2>
                                 <dl className="acct-details">
@@ -269,33 +272,6 @@ export default function Profile() {
                                     </div>
                                 </dl>
                             </section>
-
-                            {!isAdmin && (
-                                <section className="card">
-                                    <h2 className="acct-card__title">Shortcuts</h2>
-                                    <div className="acct-links">
-                                        <Link to="/wallet" className="acct-link">
-                                            <Wallet size={20} strokeWidth={1.8} />
-                                            <span><strong>Wallet</strong><small>EGP {walletBalance.toFixed(2)} available</small></span>
-                                        </Link>
-                                        <Link to="/rewards" className="acct-link">
-                                            <Gift size={20} strokeWidth={1.8} />
-                                            <span><strong>Rewards</strong><small>{points.available} points available</small></span>
-                                        </Link>
-                                        <Link to="/past-bookings" className="acct-link">
-                                            <Hash size={20} strokeWidth={1.8} />
-                                            <span><strong>Bookings history</strong><small>Active, finished and cancelled</small></span>
-                                        </Link>
-
-                                        {(user.role === 'STAFF' || user.role === 'FACILITY_STAFF') && (
-                                            <Link to="/facility/home" className="acct-link">
-                                                <Wrench size={20} strokeWidth={1.8} />
-                                                <span><strong>Facility Operations</strong><small>Tasks, check-in &amp; venue state</small></span>
-                                            </Link>
-                                        )}
-                                    </div>
-                                </section>
-                            )}
                         </div>
                     </>
                 )}

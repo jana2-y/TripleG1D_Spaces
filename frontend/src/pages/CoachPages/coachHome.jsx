@@ -20,7 +20,8 @@ export default function CoachHome() {
     const failed = userError || error;
     const retry = () => { reloadUser(); reload(); };
 
-    const totals = programTotals(programs || []);
+    // revenue is shown in EGP, so programs priced in euros are left out of it
+    const totals = programTotals((programs || []).filter((p) => !(p.currency === 'EUR' || p.university === 'BERLIN' || p.university === 'ULM')));
     const completed = (programs || []).filter(isCompleted).length;
     const active = (programs || []).length - completed;
 
@@ -60,7 +61,7 @@ export default function CoachHome() {
                                 <span className="kpi__icon"><Users size={20} /></span>
                                 <p className="kpi__label">Total enrolled students</p>
                                 <p className="kpi__value">{activeTotals.enrolled}<small> / {activeTotals.capacity}</small></p>
-                                <div className="fill" aria-hidden="true"><span style={{ width: `${fillPct}%` }} /></div>
+                                <div className="fill" aria-hidden="true"><span style={{ width: `${fillPct}%`, minWidth: fillPct ? undefined : 0 }} /></div>
                                 <p className="kpi__note">{fillPct}% of active program seats are taken</p>
                             </article>
 

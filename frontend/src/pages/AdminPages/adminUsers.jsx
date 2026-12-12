@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, ShieldAlert, Plus, RotateCcw } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Plus, RotateCcw, Wallet, Gift, Ban } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
 import PageStatus from '../../components/PageStatus';
-import { TextInput, SelectInput } from '../../components/AuthLayout';
+import { TextInput } from '../../components/AuthLayout';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { getAllUsers, updateUserAdmin } from '../../api/operations';
@@ -17,9 +17,10 @@ const ROLE_LABELS = {
     STAFF: 'Staff',
     COACH: 'Coach',
     EXTERNAL_GUEST: 'External user',
-    FACILITY_STAFF: 'Facility Staff',
-    ADMIN: 'Admin',
 };
+
+// only these roles are listed on this page (facility staff and admins are left out)
+const LISTED_ROLES = Object.keys(ROLE_LABELS);
 
 const TABS = [
     { key: 'ALL', label: 'All' },
@@ -27,13 +28,12 @@ const TABS = [
     { key: 'STAFF', label: 'Staff' },
     { key: 'EXTERNAL_GUEST', label: 'External users' },
     { key: 'COACH', label: 'Coaches' },
-    { key: 'FACILITY_STAFF', label: 'Facility Staff' },
-    { key: 'ADMIN', label: 'Admins' },
 ];
 
 export default function AdminUsers() {
     const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
-    const { data: users, loading, error, reload } = useAsync(getAllUsers, []);
+    const { data: allUsers, loading, error, reload } = useAsync(getAllUsers, []);
+    const users = useMemo(() => allUsers.filter((u) => LISTED_ROLES.includes(u.role)), [allUsers]);
 
     const [tab, setTab] = useState('ALL');
     const [query, setQuery] = useState('');
@@ -51,7 +51,7 @@ export default function AdminUsers() {
         const q = query.trim().toLowerCase();
         return users.filter((u) =>
             (tab === 'ALL' || u.role === tab) &&
-            (!q || [u.fullName, u.email, u.universityId, u.phone, u.nationalId].some((v) => String(v ?? '').toLowerCase().includes(q)))
+            (!q || [u.fullName, u.email, u.universityId, u.nationalId].some((v) => String(v ?? '').toLowerCase().includes(q)))
         );
     }, [users, tab, query]);
 
@@ -86,7 +86,7 @@ export default function AdminUsers() {
 
                 <div>
                     <h1 className="acct__title">Registered Users</h1>
-                    <p className="acct__sub">Everyone who signed up, filtered by role, with live wallet, cancellation, and ban controls.</p>
+                    <p className="acct__sub">Students, staff, external users and coaches, with their wallet, points and cancellations.</p>
                 </div>
 
                 {userLoading || loading || failed ? (
@@ -126,64 +126,36 @@ export default function AdminUsers() {
                             {shown.length === 0 ? (
                                 <div className="acct-empty"><p>No users found.</p></div>
                             ) : (
-                                <ul className="acct-list">
+                                <ul className="adm-users">
                                     {shown.map((u) => {
                                         const isBanned = u.bannedUntil && new Date(u.bannedUntil) > new Date();
                                         const cancelCount = Number(u.cancellationCount || 0);
-                                        const hasPenalty = isBanned || cancelCount > 0 || Number(u.penaltyFee || 0) > 0;
 
                                         return (
-                                            <li key={u.id} className="acct-row" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
-                                                <div className="acct-row__body" style={{ flex: 1, minWidth: '15rem' }}>
+                                            <li key={u.id} className="adm-user">
+                                                <div className="adm-user__id">
                                                     <strong>
                                                         {u.fullName}{' '}
                                                         <span className="acct-chip">{ROLE_LABELS[u.role] ?? u.role}</span>
                                                         {isBanned && (
-                                                            <span
-                                                                className="adm-state"
-                                                                style={{ marginLeft: '0.4rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-                                                            >
+                                                            <span className="adm-state adm-user__ban">
                                                                 <ShieldAlert size={12} /> 1-Day Ban Active
                                                             </span>
                                                         )}
                                                     </strong>
-                                                    <small>
-                                                        {[
-                                                            u.email,
-                                                            u.phone,
-                                                            u.campus && campusName(u.campus),
-                                                            u.universityId && `ID ${u.universityId}`,
-                                                            u.nationalId && `National ID ${u.nationalId}`,
-                                                        ].filter(Boolean).join(' · ')}
-                                                    </small>
-                                                    <small style={{ color: 'var(--text)' }}>
-                                                        Wallet: <b>EGP {Number(u.universityCredit || 0).toFixed(2)}</b> · Bonus Points: <b>{u.bonusPoints || 0}</b> · Cancellations: <b>{cancelCount}/5</b>
-                                                    </small>
+                                                    <small>{u.email}</small>
                                                 </div>
 
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                                                    <SelectInput
-                                                        aria-label={`Change role for ${u.fullName}`}
-                                                        value={u.role}
-                                                        disabled={busyId === u.id}
-                                                        style={{ width: 'auto', padding: '0.35rem 0.65rem', fontSize: '0.78rem' }}
-                                                        onChange={(e) =>
-                                                            handleUpdateUser(
-                                                                u,
-                                                                { role: e.target.value },
-                                                                `Changed ${u.fullName}'s role to ${ROLE_LABELS[e.target.value] || e.target.value}.`
-                                                            )
-                                                        }
-                                                    >
-                                                        {Object.entries(ROLE_LABELS).map(([val, label]) => (
-                                                            <option key={val} value={val}>{label}</option>
-                                                        ))}
-                                                    </SelectInput>
+                                                <div className="adm-user__stats">
+                                                    <span className="adm-user__stat"><Wallet size={14} /><small>Wallet</small><b>EGP {Number(u.universityCredit || 0).toFixed(2)}</b></span>
+                                                    <span className="adm-user__stat"><Gift size={14} /><small>Bonus points</small><b>{u.bonusPoints || 0}</b></span>
+                                                    <span className="adm-user__stat"><Ban size={14} /><small>Cancellations</small><b>{cancelCount}/5</b></span>
+                                                </div>
 
+                                                <div className="adm-user__actions">
                                                     <button
                                                         type="button"
                                                         className="btn btn--sand"
-                                                        style={{ padding: '0.35rem 0.65rem', fontSize: '0.78rem' }}
                                                         disabled={busyId === u.id}
                                                         onClick={() =>
                                                             handleUpdateUser(
@@ -196,11 +168,10 @@ export default function AdminUsers() {
                                                         <Plus size={13} /> EGP 100
                                                     </button>
 
-                                                    {hasPenalty && (
+                                                    {cancelCount > 0 && (
                                                         <button
                                                             type="button"
                                                             className="btn btn--maroon"
-                                                            style={{ padding: '0.35rem 0.65rem', fontSize: '0.78rem' }}
                                                             disabled={busyId === u.id}
                                                             onClick={() =>
                                                                 handleUpdateUser(
@@ -210,7 +181,7 @@ export default function AdminUsers() {
                                                                 )
                                                             }
                                                         >
-                                                            <RotateCcw size={13} /> {isBanned ? 'Unban & Reset' : 'Reset Cancellations'}
+                                                            <RotateCcw size={13} /> Reset cancellation
                                                         </button>
                                                     )}
                                                 </div>

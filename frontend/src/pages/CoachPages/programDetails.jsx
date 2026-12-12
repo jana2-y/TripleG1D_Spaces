@@ -9,6 +9,13 @@ import { getMyPrograms } from '../../api/programs';
 import { fmtDate, money, whereOf, enrolledOf, isCompleted } from '../../utils/programs';
 import '../../styles/coach.css';
 
+// GIU Berlin and GU in Ulm programs are priced in euros, everything else in EGP
+const isEuro = (p) => p.currency === 'EUR' || p.university === 'BERLIN' || p.university === 'ULM';
+const priceOf = (p, value) =>
+    isEuro(p)
+        ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', currencyDisplay: 'code' }).format(Number(value))
+        : money(value);
+
 function Fact({ icon: Icon, label, children }) {
     return (
         <div className="fact">
@@ -65,7 +72,7 @@ export default function ProgramDetails() {
                                 <h2>Enrollment</h2>
                                 <p className="kpi__value">{enrolled}<small> / {p.capacity}</small></p>
                                 <div className="fill" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
-                                <p className="kpi__note">{p.capacity - enrolled} seats left · {money(Number(p.cost) * enrolled)} earned</p>
+                                <p className="kpi__note">{p.capacity - enrolled} seats left · {priceOf(p, Number(p.cost) * enrolled)} earned</p>
                                 <Link to={`/coach/programs/${p.id}/students`} className="btn btn--maroon pd-students">
                                     <Users size={18} /> Students
                                 </Link>
@@ -81,9 +88,9 @@ export default function ProgramDetails() {
                                 <Fact icon={MapPin} label="Location">{whereOf(p)}</Fact>
                                 <Fact icon={Layers} label="Sessions">{p.sessions}</Fact>
                                 {p.categoryLabel && <Fact icon={Tag} label="Category">{p.categoryLabel}</Fact>}
-                                <Fact icon={Banknote} label="Cost for student and staff">{money(p.cost)}</Fact>
+                                <Fact icon={Banknote} label="Cost for student and staff">{priceOf(p, p.cost)}</Fact>
                                 {p.externalCost != null && p.externalCost !== '' && (
-                                    <Fact icon={Banknote} label="Cost for external user">{money(p.externalCost)}</Fact>
+                                    <Fact icon={Banknote} label="Cost for external user">{priceOf(p, p.externalCost)}</Fact>
                                 )}
                                 <Fact icon={Users} label="Capacity">{p.capacity} students</Fact>
                             </dl>

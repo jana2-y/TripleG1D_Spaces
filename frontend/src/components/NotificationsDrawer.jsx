@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { BellOff, CheckCheck, X } from 'lucide-react';
 
 const rel = (ts, now = Date.now()) => {
@@ -9,8 +9,9 @@ const rel = (ts, now = Date.now()) => {
     return diff > 0 ? `in ${text}` : `${text} ago`;
 };
 
-export default function NotificationsDrawer({ open, items, readIds, onRead, onReadAll, onClose }) {
+export default function NotificationsDrawer({ open, items, readIds, onRead, onReadAll, onClose, role }) {
     const closeRef = useRef(null);
+    const navigate = useNavigate();
 
     useEffect(() => {
         if (!open) return;
@@ -27,6 +28,7 @@ export default function NotificationsDrawer({ open, items, readIds, onRead, onRe
 
     if (!open) return null;
 
+    const isEndUser = ['STUDENT', 'STAFF', 'EXTERNAL_GUEST'].includes(String(role).toUpperCase());
     const unread = items.filter((i) => !readIds.has(i.id)).length;
 
     return (
@@ -58,8 +60,12 @@ export default function NotificationsDrawer({ open, items, readIds, onRead, onRe
                     <div className="notif__empty">
                         <BellOff size={30} strokeWidth={1.6} />
                         <p>No notifications yet.</p>
-                        <small>Booking reminders, cancellations and account alerts will show up here.</small>
-                        <Link to="/booking" className="btn btn--maroon" onClick={onClose}>Book a session</Link>
+                        {isEndUser && (
+                            <>
+                                <small>Booking reminders, cancellations and account alerts will show up here.</small>
+                                <Link to="/booking" className="btn btn--maroon" onClick={onClose}>Book a session</Link>
+                            </>
+                        )}
                     </div>
                 ) : (
                     <ul className="notif__list">
@@ -70,7 +76,10 @@ export default function NotificationsDrawer({ open, items, readIds, onRead, onRe
                                     <button
                                         type="button"
                                         className={`notif-item notif-item--${n.kind} ${isUnread ? 'is-unread' : ''}`}
-                                        onClick={() => onRead(n.id)}
+                                        onClick={() => {
+                                            onRead(n.id);
+                                            if (n.to) { onClose(); navigate(n.to); }
+                                        }}
                                     >
                                         <i className="notif-item__dot" aria-hidden="true" />
                                         <span className="notif-item__body">

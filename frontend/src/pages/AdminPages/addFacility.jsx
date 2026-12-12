@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, SlidersHorizontal } from 'lucide-react';
 
@@ -11,10 +11,14 @@ import { Field, TextInput, SelectInput } from '../../components/AuthLayout';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { createFacility } from '../../api/operations';
-import { CAMPUS_CATEGORIES, CATEGORY, campusName } from '../../utils/campusCategories';
+import {
+    CAMPUS_CATEGORIES, CATEGORY, campusName,
+    BUILDINGS, FLOORS, HAS_BUILDING, NO_CAPACITY, FREE_CATEGORIES,
+} from '../../utils/campusCategories';
 import '../../styles/account.css';
 import '../../styles/coach.css';
 import '../../styles/admin.css';
+import { notify } from '../../utils/notify';
 
 const BLANK = {
     name: '',
@@ -35,21 +39,6 @@ const BLANK = {
 // max length for the long text fields
 const MAX_TEXT = 10000;
 
-const BUILDINGS = ['M', 'S', 'A', 'I', 'C', 'U'];
-const FLOORS = [
-    { value: 'BASEMENT', label: 'Basement' },
-    { value: '1', label: '1st floor' },
-    { value: '2', label: '2nd floor' },
-    { value: '3', label: '3rd floor' },
-    { value: '4', label: '4th floor' },
-    { value: '5', label: '5th floor' },
-];
-
-// categories where the admin picks a building and a floor first
-const HAS_BUILDING = new Set(['tutorial', 'labs', 'lecture']);
-// categories that have no capacity field
-const NO_CAPACITY = new Set(['print']);
-
 export default function AddFacility() {
     const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
 
@@ -61,33 +50,41 @@ export default function AddFacility() {
     const [notice, setNotice] = useState(null);
     const [formError, setFormError] = useState(null);
 
+    // the green message stays for a few seconds, then goes away
+    useEffect(() => {
+        if (!notice) return undefined;
+        const t = setTimeout(() => setNotice(null), 5000);
+        return () => clearTimeout(t);
+    }, [notice]);
+
     const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
     const hasBuilding = HAS_BUILDING.has(category);
     const hasCapacity = !NO_CAPACITY.has(category);
+    const isFree = FREE_CATEGORIES.has(category);
+    const currency = campus === 'BERLIN' ? 'EUR' : 'EGP';
 
     const chooseCampus = (v) => {
         setCampus(v);
         setCategory(CAMPUS_CATEGORIES[v]?.[0] ?? null);
         setForm((f) => ({ ...f, building: '', floor: '' }));
         setNotice(null);
-        setFormError(null);
     };
     const chooseCategory = (v) => {
         setCategory(v);
         setForm((f) => ({ ...f, building: '', floor: '' }));
         setNotice(null);
-        setFormError(null);
     };
 
     const submit = async (e) => {
         e.preventDefault();
         setNotice(null);
-        setFormError(null);
 
         if (!image) return setFormError('Please add a facility picture (upload an image or paste an image URL).');
         if (hasBuilding && (!form.building || !form.floor)) return setFormError('Please choose the building and the floor.');
-        const prices = [form.price, form.guestPrice, form.price2, form.guestPrice2].map(Number);
+        const prices = isFree
+            ? [0, 0, 0, 0]
+            : [form.price, form.guestPrice, form.price2, form.guestPrice2].map(Number);
         if (prices.some((p) => !(p >= 0))) return setFormError('Prices cannot be negative.');
         const [price, guest, price2, guest2] = prices;
 
@@ -114,6 +111,7 @@ export default function AddFacility() {
                 guestPrice: guest,
                 externalPrice: guest,
                 peakSurcharge: 0,
+                isFree,
                 // 2-slot (2 hour) booking prices
                 twoSlotStudentPrice: price2,
                 twoSlotStaffPrice: price2,
@@ -126,9 +124,12 @@ export default function AddFacility() {
             } else {
                 await createFacility(payload);
             }
-            setNotice(`"${form.name.trim()}" was added to ${CATEGORY[category]?.title || category} (${campusName(campus)}) and initial schedules were generated.`);
+            setFormError(null);
+            notify({ kind: 'info', title: 'Facility added', text: `${form.name.trim()} was added to ${CATEGORY[category]?.title || category} (${campusName(campus)}).`, to: '/admin/facilities' });
+            setNotice(`Facility "${form.name.trim()}" was added to ${CATEGORY[category]?.title || category} (${campusName(campus)}).`);
             setForm(BLANK);
             setImage('');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
             setFormError(err.message);
         } finally {
@@ -169,9 +170,9 @@ export default function AddFacility() {
                             <>
                                 <h2 className="bk-section">{CATEGORY[category]?.title || category} · {campusName(campus)}</h2>
 
-                                <form className="adm-form" onSubmit={submit}>
+                                <form className="adm-form adm-form--fac" onSubmit={submit}>
                                     {notice && (
-                                        <p className="auth__notice" role="status" style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
+                                        <p className="auth__notice adm-form__wide" role="status" style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
                                             <CheckCircle2 size={18} /> {notice}
                                         </p>
                                     )}
@@ -181,19 +182,20 @@ export default function AddFacility() {
                                         <ImageUpload value={image} onChange={setImage} onError={setFormError} />
                                     </section>
 
-                                    <section className="coach-card">
+                                    <section className="coach-card adm-fac-details">
                                         <h2>Details &amp; Attributes</h2>
                                         <div className="coach-grid">
                                             {hasBuilding && (
                                                 <>
                                                     <Field label="Building" htmlFor="f-building">
-                                                        <SelectInput id="f-building" required value={form.building} onChange={set('building')}>
+                                                        <SelectInput id="f-building" required value={form.building}
+                                                            onChange={(e) => setForm((f) => ({ ...f, building: e.target.value, floor: '' }))}>
                                                             <option value="">Select a building</option>
                                                             {BUILDINGS.map((b) => <option key={b} value={b}>Building {b}</option>)}
                                                         </SelectInput>
                                                     </Field>
                                                     <Field label="Floor" htmlFor="f-floor">
-                                                        <SelectInput id="f-floor" required value={form.floor} onChange={set('floor')}>
+                                                        <SelectInput id="f-floor" required disabled={!form.building} value={form.floor} onChange={set('floor')}>
                                                             <option value="">Select a floor</option>
                                                             {FLOORS.map((fl) => <option key={fl.value} value={fl.value}>{fl.label}</option>)}
                                                         </SelectInput>
@@ -237,33 +239,48 @@ export default function AddFacility() {
                                         </div>
                                     </section>
 
-                                    <section className="coach-card">
-                                        <h2>Price per slot (1 hour · EGP)</h2>
-                                        <div className="coach-grid">
-                                            <Field label="Student & staff price" htmlFor="f-price">
-                                                <TextInput id="f-price" type="number" min="0" step="0.01" required
-                                                    value={form.price} onChange={set('price')} />
-                                            </Field>
-                                            <Field label="External user price" htmlFor="f-guest">
-                                                <TextInput id="f-guest" type="number" min="0" step="0.01" required
-                                                    value={form.guestPrice} onChange={set('guestPrice')} />
-                                            </Field>
-                                        </div>
-                                    </section>
+                                    {isFree ? (
+                                        <section className="coach-card">
+                                            <h2>Cost</h2>
+                                            <button type="button" className="adm-free-pill" aria-pressed="true" disabled>
+                                                Free
+                                            </button>
+                                            <p className="adm-note">
+                                                Users only reserve a visit to this space. No payment is taken, so you can see how many people booked.
+                                            </p>
+                                        </section>
+                                    ) : (
+                                        <>
+                                            <section className="coach-card">
+                                                <h2>Price per slot (1 hour · {currency})</h2>
+                                                <div className="coach-grid">
+                                                    <Field label="Student & staff price" htmlFor="f-price">
+                                                        <TextInput id="f-price" type="number" min="0" step="0.01" required
+                                                            value={form.price} onChange={set('price')} />
+                                                    </Field>
+                                                    <Field label="External user price" htmlFor="f-guest">
+                                                        <TextInput id="f-guest" type="number" min="0" step="0.01" required
+                                                            value={form.guestPrice} onChange={set('guestPrice')} />
+                                                    </Field>
+                                                </div>
+                                            </section>
 
-                                    <section className="coach-card">
-                                        <h2>Price per 2 slots (2 hours · EGP)</h2>
-                                        <div className="coach-grid">
-                                            <Field label="Student & staff price" htmlFor="f-price2">
-                                                <TextInput id="f-price2" type="number" min="0" step="0.01" required
-                                                    value={form.price2} onChange={set('price2')} />
-                                            </Field>
-                                            <Field label="External user price" htmlFor="f-guest2">
-                                                <TextInput id="f-guest2" type="number" min="0" step="0.01" required
-                                                    value={form.guestPrice2} onChange={set('guestPrice2')} />
-                                            </Field>
-                                        </div>
-                                    </section>
+                                            <section className="coach-card">
+                                                <h2>Price per 2 slots (2 hours · {currency})</h2>
+                                                <div className="coach-grid">
+                                                    <Field label="Student & staff price" htmlFor="f-price2">
+                                                        <TextInput id="f-price2" type="number" min="0" step="0.01" required
+                                                            value={form.price2} onChange={set('price2')} />
+                                                    </Field>
+                                                    <Field label="External user price" htmlFor="f-guest2">
+                                                        <TextInput id="f-guest2" type="number" min="0" step="0.01" required
+                                                            value={form.guestPrice2} onChange={set('guestPrice2')} />
+                                                    </Field>
+                                                </div>
+                                            </section>
+
+                                        </>
+                                    )}
 
                                     {formError && <p className="auth__error" role="alert">{formError}</p>}
 

@@ -34,7 +34,9 @@ export default function CampusCategoryPicker({ campus, category, onCampus, onCat
             <h2 className="bk-section"><Layers size={20} strokeWidth={1.8} /> Select Category</h2>
             <div className="bk-list">
                 {CAMPUS_CATEGORIES[campus].map((key) => {
-                    const { title, text, Icon } = CATEGORY[key];
+                    const { title, Icon } = CATEGORY[key];
+                    // GIU Berlin only has the table tennis area under sports
+                    const text = campus === 'BERLIN' && key === 'sport' ? 'Table tennis area' : CATEGORY[key].text;
                     return (
                         <button
                             key={key}

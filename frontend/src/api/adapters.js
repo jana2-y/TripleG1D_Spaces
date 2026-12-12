@@ -5,13 +5,6 @@ const CAMPUS_LABELS = { GIU: 'GIU', GUC: 'GUC', BERLIN: 'GIU Berlin' };
 export const campusLabel = (campus) => CAMPUS_LABELS[campus] ?? campus;
 
 const PAYMENT_LABELS = {
-<<<<<<< HEAD
-    UNIVERSITY_CREDIT: 'University Credit',
-    PAYMOB: 'Card (Paymob)',
-    PAYMOB_CARD: 'Card (Paymob)',
-    STRIPE: 'Card (Stripe)',
-    INSTAPAY: 'InstaPay',
-=======
     UNIVERSITY_CREDIT: 'Wallet (University Credit)',
     WALLET: 'Wallet (University Credit)',
     CARD: 'Visa Card',
@@ -20,7 +13,6 @@ const PAYMENT_LABELS = {
     PAYMOB_CARD: 'Visa Card',
     STRIPE: 'Visa Card',
     CASH: 'Cash (Pay at Venue)',
->>>>>>> 2c3c4db2bbcf04566bceb822b17a5a43f2e3354c
 };
 
 // "2026-11-06T00:00:00.000Z" + "14:00"  ->  ISO string of that local date & time
@@ -60,6 +52,8 @@ export function toFacility(f) {
         category: f.category,
         sportType: f.sportType || f.category || 'General',
         location: f.location || campusLabel(f.campus),
+        building: f.building ?? null,                 // used by the building > floor choice on the booking page
+        floor: f.floor ?? null,
         capacity: Number(f.capacity ?? 20),
         description: f.description || f.announcement || '',
         image: photo,

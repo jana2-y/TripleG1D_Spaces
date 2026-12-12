@@ -8,7 +8,7 @@ export default function BookPitchBanner() {
 
             <div className="pitch-banner__text">
                 <h3>Looking to schedule supplementary club pitch time?</h3>
-                <p>TripleG1D members can book up to 60 days in advance for outdoor turf and indoor high-performance arenas.</p>
+                <p>TripleG1D members can book for outdoor turf and indoor high-performance arenas.</p>
             </div>
 
             <Link to="/booking" className="btn btn--maroon pitch-banner__btn">

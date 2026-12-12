@@ -295,3 +295,485 @@
 .adm-pickers .bk-campus+.bk-section {
     margin-top: .5rem;
 }
+
+/* "Free" pill (free spaces such as printing) */
+.adm-free-pill {
+    padding: .6rem 1.6rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--maroon);
+    color: var(--gold);
+    font-size: .95rem;
+    font-weight: 700;
+    cursor: default;
+}
+
+/* two cards side by side (Add Event / Add Tournament) */
+.adm-form--cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    max-width: none;
+}
+
+.adm-form--cols .adm-fill {
+    display: flex;
+    flex-direction: column;
+}
+
+.adm-form--cols .adm-fill> :last-child {
+    flex: 1;
+}
+
+.adm-grid4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 900px) {
+    .adm-grid4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+/* add facility: details on the right, picture and prices on the left */
+.adm-form--fac {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    max-width: none;
+}
+
+.adm-form--fac .adm-fac-details {
+    grid-column: 2;
+    grid-row: span 3;
+}
+
+.adm-form--fac>.adm-form__wide,
+.adm-form--fac>.auth__error,
+.adm-form--fac>.auth__submit {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+    .adm-form--fac {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .adm-form--fac .adm-fac-details {
+        grid-column: auto;
+        grid-row: auto;
+    }
+}
+
+.adm-form--cols .adm-form__wide {
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+    .adm-form--cols {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* registered users list */
+.adm-users {
+    display: grid;
+    gap: .6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.adm-user {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 2.4fr) 10.5rem;
+    align-items: center;
+    gap: 1rem 1.4rem;
+    padding: .9rem 1.1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+}
+
+.adm-user__id {
+    display: grid;
+    gap: .3rem;
+    min-width: 0;
+}
+
+.adm-user__id strong {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .2rem .55rem;
+}
+
+.adm-user__id small {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.adm-user__ban {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+}
+
+.adm-user__stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .6rem;
+}
+
+.adm-user__stat {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: .4rem;
+    align-items: center;
+    padding: .5rem .75rem;
+    border-radius: .7rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font-size: .82rem;
+}
+
+.adm-user__stat small {
+    color: var(--muted);
+}
+
+.adm-user__stat b {
+    grid-column: 1 / -1;
+    margin-top: .1rem;
+    font-size: .95rem;
+    white-space: nowrap;
+}
+
+.adm-user__actions {
+    display: grid;
+    gap: .45rem;
+}
+
+.adm-user__actions .btn {
+    width: 100%;
+    justify-content: center;
+    padding: .45rem .75rem;
+    font-size: .8rem;
+}
+
+@media (max-width: 900px) {
+    .adm-user {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .adm-user__actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ---------------- reports page ---------------- */
+.rep-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.rep-controls>* {
+    min-width: 12rem;
+}
+
+.rep-period {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem 1.3rem;
+    border-radius: 1rem;
+    background: var(--gold);
+    color: #1b1406;
+}
+
+.rep-period div {
+    display: grid;
+    gap: .1rem;
+}
+
+.rep-period small {
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    opacity: .75;
+}
+
+.rep-period strong {
+    font-size: 1.25rem;
+}
+
+.rep-period span {
+    font-size: .88rem;
+}
+
+.rep-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap, 1rem);
+    align-items: start;
+}
+
+.rep-card .rep-card__note {
+    margin: -.4rem 0 .8rem;
+    color: var(--muted);
+    font-size: .85rem;
+}
+
+.rep-svg {
+    width: 100%;
+    height: auto;
+}
+
+.rep-donut {
+    width: 11rem;
+    height: 11rem;
+    flex-shrink: 0;
+}
+
+.rep-donut-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1.2rem;
+}
+
+.rep-legend,
+.rep-rank,
+.rep-hours {
+    display: grid;
+    gap: .6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rep-legend li {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+}
+
+.rep-legend i {
+    width: .8rem;
+    height: .8rem;
+    border-radius: 50%;
+}
+
+.rep-legend b {
+    margin-left: auto;
+    padding-left: 1.2rem;
+}
+
+.rep-rank li {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    padding: .6rem .8rem;
+    border-radius: .8rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+}
+
+.rep-rank li>span {
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 50%;
+    background: var(--maroon);
+    color: var(--gold);
+    font-size: .8rem;
+    font-weight: 700;
+}
+
+.rep-rank li b {
+    margin-left: auto;
+}
+
+.rep-hours li {
+    display: grid;
+    grid-template-columns: 3.6rem minmax(0, 1fr) 2.2rem;
+    align-items: center;
+    gap: .7rem;
+}
+
+.rep-hours div {
+    height: .7rem;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+}
+
+.rep-hours i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--maroon);
+}
+
+.rep-hours b {
+    text-align: right;
+}
+
+.rep-empty {
+    color: var(--muted);
+}
+
+.rep-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    gap: .8rem;
+}
+
+.rep-balance {
+    margin-bottom: 1rem;
+}
+
+.rep-split__bar {
+    display: flex;
+    height: .9rem;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.rep-split__legend {
+    margin: .5rem 0 0;
+    color: var(--muted);
+    font-size: .85rem;
+}
+
+.rep-export-row {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.rep-export {
+    display: grid;
+    gap: 1.1rem;
+}
+
+.rep-export__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.2rem;
+}
+
+.rep-export__label {
+    margin: 0 0 .5rem;
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.rep-radio {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    margin-bottom: .5rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.rep-radio small {
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.rep-export__details {
+    padding: 1rem 1.2rem;
+    border-radius: 1rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+}
+
+.rep-export__details dl {
+    display: grid;
+    gap: .55rem;
+    margin: 0;
+}
+
+.rep-export__details dl>div {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: .6rem;
+}
+
+.rep-export__details dt {
+    color: var(--muted);
+}
+
+.rep-export__details dd {
+    margin: 0;
+    font-weight: 600;
+}
+
+@media (max-width: 900px) {
+
+    .rep-grid,
+    .rep-export__grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.rep-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+    gap: 1rem;
+    align-items: start;
+}
+
+.rep-top__filters {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    align-content: start;
+}
+
+.rep-top .rep-period {
+    align-self: start;
+    padding: .8rem 1.1rem;
+    margin-top: .3rem;
+}
+
+@media (max-width: 900px) {
+    .rep-top {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* add offer: form on the left, active offers on the right (scrolls on its own) */
+.adm-offers {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.adm-offers .adm-form {
+    max-width: none;
+}
+
+.adm-offers__list {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+}
+
+@media (max-width: 900px) {
+    .adm-offers {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .adm-offers__list {
+        position: static;
+        max-height: 28rem;
+    }
+}

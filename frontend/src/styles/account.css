@@ -1087,3 +1087,69 @@
         animation: none;
     }
 }
+
+/* =========================================================
+   NOTIFICATIONS PANEL: semi-transparent dark grey
+   (same for users, coaches and admins; the header loads this file on every page)
+   ========================================================= */
+.notif-backdrop {
+    background: rgba(0, 0, 0, 0.3);
+}
+
+.notif-backdrop .notif {
+    background: rgba(38, 38, 42, 0.86);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    color: #f3f1ee;
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.notif-backdrop .notif__title {
+    color: #fff;
+}
+
+.notif-backdrop .notif__sub {
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.notif-backdrop .notif__x,
+.notif-backdrop .notif__all {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #fff;
+}
+
+.notif-backdrop .notif__x:hover,
+.notif-backdrop .notif__all:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.notif-backdrop .notif-item {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #f3f1ee;
+}
+
+.notif-backdrop .notif-item:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.notif-backdrop .notif-item.is-unread {
+    background: rgba(255, 255, 255, 0.13);
+}
+
+.notif-backdrop .notif-item__body strong {
+    color: #fff;
+}
+
+.notif-backdrop .notif-item__body span,
+.notif-backdrop .notif-item__time {
+    color: rgba(255, 255, 255, 0.68);
+}
+
+.notif-backdrop .notif__empty,
+.notif-backdrop .notif__empty p,
+.notif-backdrop .notif__empty small {
+    color: rgba(255, 255, 255, 0.75);
+}

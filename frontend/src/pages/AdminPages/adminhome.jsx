@@ -1,7 +1,7 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
     ShieldCheck, Building2, CalendarDays, Trophy, Gift, Users, SlidersHorizontal,
-    ChevronRight, CheckCircle2,
+    ChevronRight, CheckCircle2, BarChart3,
 } from 'lucide-react';
 
 import Header from '../../components/Header';
@@ -29,6 +29,13 @@ const LINKS = [
     { to: '/admin/tournaments', title: 'Manage Tournaments', text: 'See every tournament, filter by campus and status', Icon: Trophy },
 ];
 
+const REPORT_LINKS = [
+    { to: '/admin/reports', title: 'Reports', text: 'Bookings, revenue, users and activities by campus and period', Icon: BarChart3 },
+];
+
+// the university keeps 80%, 20% goes to the maintenance fund
+const MAINTENANCE_RATE = 0.2;
+
 function NavCard({ to, title, text, Icon }) {
     return (
         <Link to={to} className="bk-item">
@@ -43,7 +50,6 @@ function NavCard({ to, title, text, Icon }) {
 }
 
 export default function AdminHome() {
-    const location = useLocation();
     const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
     const { data: ops, loading, error, reload: reloadOps } = useAsync(getOperationsAnalytics, null);
     const { data: usersList, reload: reloadUsers } = useAsync(getAllUsers, []);
@@ -56,6 +62,17 @@ export default function AdminHome() {
     const activeFacilities = facilities.filter((f) => f.venueState === 'OPEN').length;
     const tournaments = eventsList.filter((e) => e.category === 'TOURNAMENT').length;
     const events = eventsList.length - tournaments;
+
+    // gross revenue = bookings + programs + events + tournaments
+    const bookingsRevenue = Number(fin.grossRevenueEGP || 0);
+    const programsRevenue = Number(fin.programsRevenueEGP ?? fin.programRevenueEGP ?? summary.programsRevenueEGP ?? 0);
+    const eventsRevenue = eventsList.reduce((sum, e) => {
+        const own = e.revenueEGP ?? e.revenue;
+        return sum + Number(own ?? (e.registeredCount ?? 0) * Number(e.studentPrice ?? 0));
+    }, 0);
+    const grossRevenue = bookingsRevenue + programsRevenue + eventsRevenue;
+    const maintenanceCut = grossRevenue * MAINTENANCE_RATE;
+    const netRevenue = grossRevenue - maintenanceCut;
 
     const failed = userError || error;
     const retry = () => { reloadUser(); reloadOps(); reloadUsers(); reloadEvents(); };
@@ -74,30 +91,24 @@ export default function AdminHome() {
                     <PageStatus loading={userLoading || loading} error={failed} onRetry={retry} />
                 ) : (
                     <>
-                        {location.state?.message && (
-                            <p className="auth__notice" role="status" style={{ display: 'flex', alignItems: 'center', gap: '.45rem' }}>
-                                <CheckCircle2 size={18} /> {location.state.message}
-                            </p>
-                        )}
-
                         <section className="wallet-balance">
                             <span className="wallet-balance__icon"><ShieldCheck size={26} strokeWidth={1.8} /></span>
                             <div>
                                 <p className="wallet-balance__label">Gross Booking Revenue</p>
                                 <p className="wallet-balance__value">
-                                    EGP {Number(fin.grossRevenueEGP || 0).toFixed(2)}
+                                    EGP {grossRevenue.toFixed(2)}
                                 </p>
                             </div>
                             <div className="wallet-balance__side">
-                                <span>20% Maintenance Cut: <b>EGP {Number(fin.maintenanceFundCut20PercentEGP || 0).toFixed(2)}</b></span>
-                                <span>Net University Revenue: <b>EGP {Number(fin.netUniversityRevenueEGP || 0).toFixed(2)}</b></span>
+                                <span>20% Maintenance Cut: <b>EGP {maintenanceCut.toFixed(2)}</b></span>
+                                <span>Net University Revenue: <b>EGP {netRevenue.toFixed(2)}</b></span>
                             </div>
                         </section>
 
                         <section className="adm-stats" aria-label="Platform metrics">
-                            <div className="acct-stat"><b>{summary.totalUsers ?? usersList.length}</b><span>Registered Users</span></div>
+                            <div className="acct-stat"><b>{usersList.filter((u) => ['STUDENT', 'STAFF', 'COACH', 'EXTERNAL_GUEST'].includes(u.role)).length}</b><span>Registered Users</span></div>
                             <div className="acct-stat"><b>{activeFacilities}</b><span>Active Facilities</span></div>
-                            <div className="acct-stat"><b>{summary.totalPrograms ?? 0}</b><span>Training Programs</span></div>
+                            <div className="acct-stat"><b>{summary.totalPrograms ?? 0}</b><span>Programs</span></div>
                             <div className="acct-stat"><b>{events}</b><span>Events</span></div>
                             <div className="acct-stat"><b>{tournaments}</b><span>Tournaments</span></div>
                         </section>
@@ -113,6 +124,13 @@ export default function AdminHome() {
                             <h2 className="acct-card__title">Manage</h2>
                             <div className="bk-list adm-home-list">
                                 {LINKS.map((a) => <NavCard key={a.to} {...a} />)}
+                            </div>
+                        </section>
+
+                        <section>
+                            <h2 className="acct-card__title">Reports</h2>
+                            <div className="bk-list adm-home-list">
+                                {REPORT_LINKS.map((a) => <NavCard key={a.to} {...a} />)}
                             </div>
                         </section>
                     </>

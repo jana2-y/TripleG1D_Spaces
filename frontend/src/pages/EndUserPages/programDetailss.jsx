@@ -14,6 +14,9 @@ import '../../styles/history.css';
 import '../../styles/payment.css';
 import '../../styles/programs.css';
 
+// Berlin and Ulm are in Germany, so their prices are shown in euros
+const currencyOf = (...where) => (/berlin|ulm/i.test(where.filter(Boolean).join(' ')) ? 'EUR' : 'EGP');
+
 export default function ProgramDetailss() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -79,6 +82,7 @@ export default function ProgramDetailss() {
     const done = isCompleted(p);
 
     const left = Math.max(0, Number(p.capacity || 0) - Number(p.enrolledCount || 0));
+    const currency = currencyOf(p.campus, p.university, whereOf(p));   // Berlin / Ulm programs are priced in EUR
 
     return (
         <div className="pd">
@@ -110,7 +114,7 @@ export default function ProgramDetailss() {
                     <aside className="pd__card pd__side">
                         <div>
                             <p className="pd__label">Program fee</p>
-                            <p className="pd__price">{money(p.cost)}</p>
+                            <p className="pd__price">{currency === 'EUR' ? `EUR ${Number(p.cost || 0).toFixed(2)}` : money(p.cost)}</p>
                         </div>
 
                         <p className="pd__spots">
@@ -143,6 +147,7 @@ export default function ProgramDetailss() {
             <PaymentModal
                 open={paying}
                 amount={Number(p.cost || 0)}
+                currency={currency}
                 walletBalance={Number(user?.universityCredit ?? 0)}
                 defaultMethod={user?.role === 'EXTERNAL_GUEST' ? 'card' : 'wallet'}
                 discountCode={user?.discountCode ?? ''}

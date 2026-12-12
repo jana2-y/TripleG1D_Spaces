@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Plus, Pencil, Trash2, Image as ImageIcon, MapPin, Users, X } from 'lucide-react';
+import { CheckCircle2, Plus, Pencil, Trash2, Image as ImageIcon, X } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
@@ -11,11 +11,15 @@ import { Field, TextInput, SelectInput } from '../../components/AuthLayout';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { getOperationsAnalytics, updateVenueState, updateFacility, deleteFacility } from '../../api/operations';
-import { CAMPUSES, CATEGORY, CAMPUS_CATEGORIES, campusName, categoryOf } from '../../utils/campusCategories';
+import {
+    CAMPUSES, CATEGORY, CAMPUS_CATEGORIES, campusName, categoryOf,
+    BUILDINGS, FLOORS, HAS_BUILDING, NO_CAPACITY, FREE_CATEGORIES,
+} from '../../utils/campusCategories';
 import '../../styles/account.css';
 import '../../styles/coach.css';
 import '../../styles/login.css';
 import '../../styles/admin.css';
+import { notify } from '../../utils/notify';
 
 const STATES = [
     { value: 'OPEN', label: 'Open' },
@@ -25,10 +29,10 @@ const STATES = [
 ];
 
 const NOTES = {
-    OPEN: 'Visible to users',
-    MAINTENANCE: 'Closed · hidden from users',
-    EVENT: 'Used for an event · hidden from booking',
-    TOURNAMENT: 'Used for a tournament · hidden from booking',
+    OPEN: 'Open for all users',
+    MAINTENANCE: 'Closed for all users',
+    EVENT: 'Reserved for event',
+    TOURNAMENT: 'Reserved for tournament',
 };
 
 export default function AdminFacilities() {
@@ -41,6 +45,13 @@ export default function AdminFacilities() {
     const [busy, setBusy] = useState(null);
     const [notice, setNotice] = useState(null);
     const [actionError, setActionError] = useState(null);
+
+    // the green / red message goes away by itself after 5 seconds
+    useEffect(() => {
+        if (!notice && !actionError) return undefined;
+        const t = setTimeout(() => { setNotice(null); setActionError(null); }, 5000);
+        return () => clearTimeout(t);
+    }, [notice, actionError]);
 
     // Edit modal state (strictly controlled only by Edit, Save, Cancel, or X buttons)
     const [editing, setEditing] = useState(null);
@@ -121,19 +132,26 @@ export default function AdminFacilities() {
         setNotice(null);
         setActionError(null);
         setEditImage(f.imageUrl || f.image || '');
+        const cat = categoryOf(f) || 'sport';
+        // building and floor are stored on the facility, or only inside its location text
+        const m = /Building\s+([A-Z])\s*·\s*(.+)/.exec(f.location || '');
+        const building = f.building || m?.[1] || '';
+        const floor = String(f.floor ?? FLOORS.find((fl) => fl.label === m?.[2]?.trim())?.value ?? '');
+        const n = (v) => (v === undefined || v === null ? '' : String(Number(v)));
         setEditForm({
             name: f.name || '',
             campus: f.campus || 'GIU',
-            category: categoryOf(f) || f.category || 'sport',
-            sportType: f.sportType || f.category || 'Sports',
-            location: f.location || `${f.campus} Campus`,
+            category: cat,
+            building,
+            floor,
             capacity: String(f.capacity ?? 20),
             venueState: f.venueState || 'OPEN',
             description: f.description || f.announcement || '',
             rules: f.rules || '',
-            studentPrice: String(Number(f.studentPrice ?? 0)),
-            guestPrice: String(Number(f.guestPrice ?? f.externalPrice ?? 0)),
-            peakSurcharge: String(Number(f.peakSurcharge ?? 50)),
+            price: n(f.studentPrice ?? f.staffPrice ?? 0),
+            guestPrice: n(f.guestPrice ?? f.externalPrice ?? 0),
+            price2: n(f.twoSlotStudentPrice ?? f.twoSlotStaffPrice ?? 0),
+            guestPrice2: n(f.twoSlotGuestPrice ?? f.twoSlotExternalPrice ?? 0),
         });
         setEditing(f);
     };
@@ -158,20 +176,30 @@ export default function AdminFacilities() {
         if (!editForm.name.trim()) {
             return setEditError('Facility name is required.');
         }
-        const sp = Number(editForm.studentPrice);
-        const gp = Number(editForm.guestPrice);
-        if (!(sp >= 0) || !(gp >= 0)) {
+        const cat = editForm.category;
+        const hasBuilding = HAS_BUILDING.has(cat);
+        const isFree = FREE_CATEGORIES.has(cat);
+        if (hasBuilding && (!editForm.building || !editForm.floor)) {
+            return setEditError('Please choose the building and the floor.');
+        }
+        const prices = isFree
+            ? [0, 0, 0, 0]
+            : [editForm.price, editForm.guestPrice, editForm.price2, editForm.guestPrice2].map(Number);
+        if (prices.some((p) => !(p >= 0))) {
             return setEditError('Prices cannot be negative.');
         }
+        const [sp, gp, sp2, gp2] = prices;
+        const floorLabel = FLOORS.find((fl) => fl.value === editForm.floor)?.label ?? '';
 
         setSavingEdit(true);
         try {
             const payload = {
                 name: editForm.name.trim(),
                 campus: editForm.campus,
-                category: editForm.category,
-                sportType: editForm.sportType.trim() || editForm.category,
-                location: editForm.location.trim(),
+                category: cat,
+                sportType: CATEGORY[cat]?.title || cat,
+                location: hasBuilding ? `Building ${editForm.building} · ${floorLabel}` : `${campusName(editForm.campus)} Campus`,
+                ...(hasBuilding ? { building: editForm.building, floor: editForm.floor } : {}),
                 capacity: Number(editForm.capacity || 20),
                 venueState: editForm.venueState,
                 description: editForm.description.trim(),
@@ -182,7 +210,12 @@ export default function AdminFacilities() {
                 staffPrice: sp,
                 guestPrice: gp,
                 externalPrice: gp,
-                peakSurcharge: Number(editForm.peakSurcharge || 0),
+                peakSurcharge: 0,
+                isFree,
+                twoSlotStudentPrice: sp2,
+                twoSlotStaffPrice: sp2,
+                twoSlotGuestPrice: gp2,
+                twoSlotExternalPrice: gp2,
             };
 
             const res = window.TripleG1D_API?.updateFacility
@@ -195,6 +228,7 @@ export default function AdminFacilities() {
                 prev.map((item) => (item.id === editing.id ? { ...item, ...payload, ...updatedRecord } : item))
             );
             setNotice(`Updated facility "${editForm.name.trim()}".`);
+            notify({ kind: 'info', title: 'Facility updated', text: `${editForm.name.trim()} was edited.`, to: '/admin/facilities' });
             setEditing(null);
         } catch (err) {
             setEditError(err.message);
@@ -229,6 +263,7 @@ export default function AdminFacilities() {
             const removedName = deleting.name;
             setFacilities((prev) => prev.filter((item) => item.id !== removedId));
             setNotice(`Deleted facility "${removedName}".`);
+            notify({ kind: 'warn', title: 'Facility deleted', text: `${removedName} was deleted.`, to: '/admin/facilities' });
             setDeleting(null);
         } catch (err) {
             setActionError(err.message);
@@ -332,20 +367,13 @@ export default function AdminFacilities() {
 
                                                 <div className="adm-fac__body">
                                                     <strong>
-                                                        {f.name}{' '}
-                                                        <span className="acct-chip" style={{ marginLeft: '0.35rem' }}>
-                                                            {catLabel}
-                                                        </span>
+                                                        {f.name}
+                                                        {!category && (
+                                                            <span className="acct-chip" style={{ marginLeft: '0.6rem' }}>
+                                                                {catLabel}
+                                                            </span>
+                                                        )}
                                                     </strong>
-                                                    <small style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
-                                                        <span><MapPin size={12} style={{ verticalAlign: '-1px' }} /> {f.location || campusName(f.campus)}</span>
-                                                        <span>·</span>
-                                                        <span><Users size={12} style={{ verticalAlign: '-1px' }} /> Capacity: {f.capacity ?? 20}</span>
-                                                        <span>·</span>
-                                                        <span>
-                                                            Student/Staff: <b>EGP {Number(f.studentPrice).toFixed(0)}</b> · External: <b>EGP {Number(f.guestPrice ?? f.externalPrice ?? 0).toFixed(0)}</b>
-                                                        </span>
-                                                    </small>
                                                     <small className={f.venueState === 'OPEN' ? 'adm-ok' : 'adm-off'}>
                                                         {NOTES[f.venueState] ?? String(f.venueState).replace('_', ' ')}
                                                     </small>
@@ -421,7 +449,7 @@ export default function AdminFacilities() {
                 >
                     <div
                         style={{
-                            width: 'min(100%, 44rem)',
+                            width: 'min(100%, 48rem)',
                             maxHeight: '90vh',
                             overflowY: 'auto',
                             background: 'var(--surface, #fff)',
@@ -455,130 +483,136 @@ export default function AdminFacilities() {
                         </header>
 
                         <form className="xmodal__form" onSubmit={handleSaveEdit} style={{ display: 'grid', gap: '0.9rem' }}>
-                            <Field label="Facility Photo" htmlFor="ef-img">
-                                <ImageUpload value={editImage} onChange={setEditImage} onError={setEditError} />
-                            </Field>
+                            {(() => {
+                                const ef = editForm;
+                                const seta = (k) => (e) => setEditForm((f) => ({ ...f, [k]: e.target.value }));
+                                const cats = CAMPUS_CATEGORIES[ef.campus] ?? [];
+                                const hasBuilding = HAS_BUILDING.has(ef.category);
+                                const hasCapacity = !NO_CAPACITY.has(ef.category);
+                                const isFree = FREE_CATEGORIES.has(ef.category);
+                                const currency = ef.campus === 'BERLIN' ? 'EUR' : 'EGP';
+                                const pickCampus = (e) => {
+                                    const v = e.target.value;
+                                    setEditForm((f) => ({
+                                        ...f,
+                                        campus: v,
+                                        category: (CAMPUS_CATEGORIES[v] ?? []).includes(f.category) ? f.category : (CAMPUS_CATEGORIES[v]?.[0] ?? f.category),
+                                        building: '',
+                                        floor: '',
+                                    }));
+                                };
+                                return (
+                                    <>
+                                        <section className="coach-card">
+                                            <h2>Facility picture</h2>
+                                            <ImageUpload value={editImage} onChange={setEditImage} onError={setEditError} />
+                                        </section>
 
-                            <div className="coach-grid">
-                                <Field label="Facility Name" htmlFor="ef-name">
-                                    <TextInput
-                                        id="ef-name"
-                                        required
-                                        value={editForm.name}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                                    />
-                                </Field>
-                                <Field label="Campus" htmlFor="ef-campus">
-                                    <SelectInput
-                                        id="ef-campus"
-                                        value={editForm.campus}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, campus: e.target.value }))}
-                                    >
-                                        {CAMPUSES.map((c) => (
-                                            <option key={c.value} value={c.value}>{c.label}</option>
-                                        ))}
-                                    </SelectInput>
-                                </Field>
-                                <Field label="Category" htmlFor="ef-cat">
-                                    <SelectInput
-                                        id="ef-cat"
-                                        value={editForm.category}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, category: e.target.value }))}
-                                    >
-                                        {(CAMPUS_CATEGORIES[editForm.campus] || Object.keys(CATEGORY)).map((key) => (
-                                            <option key={key} value={key}>{CATEGORY[key]?.title || key}</option>
-                                        ))}
-                                    </SelectInput>
-                                </Field>
-                                <Field label="Sport / Facility Type" htmlFor="ef-sport">
-                                    <TextInput
-                                        id="ef-sport"
-                                        value={editForm.sportType}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, sportType: e.target.value }))}
-                                    />
-                                </Field>
-                                <Field label="Exact Location" htmlFor="ef-loc">
-                                    <TextInput
-                                        id="ef-loc"
-                                        value={editForm.location}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, location: e.target.value }))}
-                                    />
-                                </Field>
-                                <Field label="Capacity" htmlFor="ef-cap">
-                                    <TextInput
-                                        id="ef-cap"
-                                        type="number"
-                                        min="1"
-                                        value={editForm.capacity}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, capacity: e.target.value }))}
-                                    />
-                                </Field>
-                                <Field label="Student & Staff Price (EGP)" htmlFor="ef-sp">
-                                    <TextInput
-                                        id="ef-sp"
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        required
-                                        value={editForm.studentPrice}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, studentPrice: e.target.value }))}
-                                    />
-                                </Field>
-                                <Field label="External User Price (EGP)" htmlFor="ef-gp">
-                                    <TextInput
-                                        id="ef-gp"
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        required
-                                        value={editForm.guestPrice}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, guestPrice: e.target.value }))}
-                                    />
-                                </Field>
-                                <Field label="Peak Surcharge (EGP)" htmlFor="ef-peak">
-                                    <TextInput
-                                        id="ef-peak"
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={editForm.peakSurcharge}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, peakSurcharge: e.target.value }))}
-                                    />
-                                </Field>
-                                <Field label="Venue Status" htmlFor="ef-state">
-                                    <SelectInput
-                                        id="ef-state"
-                                        value={editForm.venueState}
-                                        onChange={(e) => setEditForm((f) => ({ ...f, venueState: e.target.value }))}
-                                    >
-                                        {STATES.map((s) => (
-                                            <option key={s.value} value={s.value}>{s.label}</option>
-                                        ))}
-                                    </SelectInput>
-                                </Field>
-                            </div>
+                                        <section className="coach-card">
+                                            <h2>Details &amp; Attributes</h2>
+                                            <div className="coach-grid">
+                                                <Field label="Campus" htmlFor="ef-campus">
+                                                    <SelectInput id="ef-campus" value={ef.campus} onChange={pickCampus}>
+                                                        {CAMPUSES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                                                    </SelectInput>
+                                                </Field>
+                                                <Field label="Category" htmlFor="ef-cat">
+                                                    <SelectInput id="ef-cat" value={ef.category}
+                                                        onChange={(e) => setEditForm((f) => ({ ...f, category: e.target.value, building: '', floor: '' }))}>
+                                                        {cats.map((k) => <option key={k} value={k}>{CATEGORY[k]?.title || k}</option>)}
+                                                    </SelectInput>
+                                                </Field>
 
-                            <Field label="Description" htmlFor="ef-desc">
-                                <textarea
-                                    id="ef-desc"
-                                    className="auth-input coach-textarea"
-                                    rows={3}
-                                    maxLength={10000}
-                                    value={editForm.description}
-                                    onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
-                                />
-                            </Field>
+                                                {hasBuilding && (
+                                                    <>
+                                                        <Field label="Building" htmlFor="ef-building">
+                                                            <SelectInput id="ef-building" required value={ef.building}
+                                                                onChange={(e) => setEditForm((f) => ({ ...f, building: e.target.value, floor: '' }))}>
+                                                                <option value="">Select a building</option>
+                                                                {BUILDINGS.map((b) => <option key={b} value={b}>Building {b}</option>)}
+                                                            </SelectInput>
+                                                        </Field>
+                                                        <Field label="Floor" htmlFor="ef-floor">
+                                                            <SelectInput id="ef-floor" required disabled={!ef.building} value={ef.floor} onChange={seta('floor')}>
+                                                                <option value="">Select a floor</option>
+                                                                {FLOORS.map((fl) => <option key={fl.value} value={fl.value}>{fl.label}</option>)}
+                                                            </SelectInput>
+                                                        </Field>
+                                                    </>
+                                                )}
 
-                            <Field label="Rules & Guidelines (one per line)" htmlFor="ef-rules">
-                                <textarea
-                                    id="ef-rules"
-                                    className="auth-input coach-textarea"
-                                    rows={3}
-                                    maxLength={10000}
-                                    value={editForm.rules}
-                                    onChange={(e) => setEditForm((f) => ({ ...f, rules: e.target.value }))}
-                                />
-                            </Field>
+                                                <Field label="Facility name" htmlFor="ef-name">
+                                                    <TextInput id="ef-name" required value={ef.name} onChange={seta('name')} />
+                                                </Field>
+
+                                                {hasCapacity && (
+                                                    <Field label="Capacity" htmlFor="ef-cap">
+                                                        <TextInput id="ef-cap" type="number" min="1" required value={ef.capacity} onChange={seta('capacity')} />
+                                                    </Field>
+                                                )}
+
+                                                <Field label="Status" htmlFor="ef-state">
+                                                    <SelectInput id="ef-state" value={ef.venueState} onChange={seta('venueState')}>
+                                                        <option value="OPEN">Open (Visible for booking)</option>
+                                                        <option value="MAINTENANCE">Closed / Maintenance</option>
+                                                        <option value="EVENT">Reserved for Event</option>
+                                                        <option value="TOURNAMENT">Reserved for Tournament</option>
+                                                    </SelectInput>
+                                                </Field>
+
+                                                <div className="coach-span">
+                                                    <Field label={`Description (${ef.description.length}/10000)`} htmlFor="ef-desc">
+                                                        <textarea id="ef-desc" className="auth-input coach-textarea" rows={3} maxLength={10000}
+                                                            value={ef.description} onChange={seta('description')} />
+                                                    </Field>
+                                                </div>
+                                                <div className="coach-span">
+                                                    <Field label={`Rules & guidelines, one per line (${ef.rules.length}/10000)`} htmlFor="ef-rules">
+                                                        <textarea id="ef-rules" className="auth-input coach-textarea" rows={3} maxLength={10000}
+                                                            value={ef.rules} onChange={seta('rules')} />
+                                                    </Field>
+                                                </div>
+                                            </div>
+                                        </section>
+
+                                        {isFree ? (
+                                            <section className="coach-card">
+                                                <h2>Cost</h2>
+                                                <button type="button" className="adm-free-pill" aria-pressed="true" disabled>Free</button>
+                                                <p className="adm-note">
+                                                    Users only reserve a visit to this space. No payment is taken, so you can see how many people booked.
+                                                </p>
+                                            </section>
+                                        ) : (
+                                            <>
+                                                <section className="coach-card">
+                                                    <h2>Price per slot (1 hour · {currency})</h2>
+                                                    <div className="coach-grid">
+                                                        <Field label="Student & staff price" htmlFor="ef-price">
+                                                            <TextInput id="ef-price" type="number" min="0" step="0.01" required value={ef.price} onChange={seta('price')} />
+                                                        </Field>
+                                                        <Field label="External user price" htmlFor="ef-guest">
+                                                            <TextInput id="ef-guest" type="number" min="0" step="0.01" required value={ef.guestPrice} onChange={seta('guestPrice')} />
+                                                        </Field>
+                                                    </div>
+                                                </section>
+
+                                                <section className="coach-card">
+                                                    <h2>Price per 2 slots (2 hours · {currency})</h2>
+                                                    <div className="coach-grid">
+                                                        <Field label="Student & staff price" htmlFor="ef-price2">
+                                                            <TextInput id="ef-price2" type="number" min="0" step="0.01" required value={ef.price2} onChange={seta('price2')} />
+                                                        </Field>
+                                                        <Field label="External user price" htmlFor="ef-guest2">
+                                                            <TextInput id="ef-guest2" type="number" min="0" step="0.01" required value={ef.guestPrice2} onChange={seta('guestPrice2')} />
+                                                        </Field>
+                                                    </div>
+                                                </section>
+                                            </>
+                                        )}
+                                    </>
+                                );
+                            })()}
 
                             {editError && <p className="auth__error" role="alert">{editError}</p>}
 

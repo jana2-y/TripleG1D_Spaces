@@ -12,7 +12,7 @@ import { getCurrentUser } from '../../api/users';
 import { getEnrolledPrograms, unenrollFromProgram } from '../../api/programs';
 import { getEvents, unregisterFromEvent } from '../../api/events';
 import { typeOf, endOf, isExpired, campusOf } from '../../utils/eventHelper';
-import { DAYS, fmtDate, parseDate, whereOf, money, isCompleted } from '../../utils/programs';
+import { fmtDate, parseDate, whereOf, money, isCompleted } from '../../utils/programs';
 import { PROGRAM_CAMPUSES, matchCampus } from '../../utils/programFilters';
 import '../../styles/history.css';
 import '../../styles/coach.css';
@@ -24,26 +24,67 @@ const KINDS = [
     { key: 'tournaments', label: 'My Tournaments' },
 ];
 
+// the ULM Research Center tab is called "GU in ULM"
+const CAMPUS_TABS_WITH_ALL = PROGRAM_CAMPUSES.map((c) =>
+    /ulm/i.test(`${c.key} ${c.label}`) ? { ...c, label: 'GU in Ulm' } : c
+);
+
 // events and tournaments have no "all campuses" option
-const EVENT_CAMPUSES = PROGRAM_CAMPUSES.filter((c) => ['GIU', 'GUC', 'BERLIN'].includes(c.key));
+const EVENT_CAMPUSES = CAMPUS_TABS_WITH_ALL.filter((c) => ['GIU', 'GUC', 'BERLIN'].includes(c.key));
 
 const STATUS_TABS = [
     { key: 'active', label: 'Active' },
     { key: 'completed', label: 'Completed' },
 ];
 
-// One status per session, in order: 'attended' | 'missed' | 'upcoming'.
-// Attendance comes from the backend (p.attendance = ['attended', 'missed', ...] or [{ status }]).
-// A session with no attendance value yet is shown as not shaded.
-const sessionStatuses = (p) => {
-    const raw = p.attendance ?? p.sessionAttendance ?? [];
-    return Array.from({ length: Number(p.sessions || 0) }, (_, i) => {
-        const v = String(raw[i]?.status ?? raw[i] ?? '').toLowerCase();
-        if (v === 'attended' || v === 'present') return 'attended';
-        if (v === 'missed' || v === 'absent') return 'missed';
-        return 'upcoming';
-    });
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+// "18:30" or "6:30 PM" -> { h, m }
+const timeOf = (t, fallbackHour) => {
+    const m = /(\d{1,2}):(\d{2})\s*([ap]m)?/i.exec(String(t || ''));
+    if (!m) return { h: fallbackHour, m: 0 };
+    let h = Number(m[1]);
+    const ap = m[3]?.toLowerCase();
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    return { h, m: Number(m[2]) };
 };
+
+// once an event has started, the registration can no longer be cancelled
+const eventStarted = (ev) => {
+    const d = new Date(ev.date);
+    const t = timeOf(ev.startTime, 0);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), t.h, t.m).getTime() <= Date.now();
+};
+
+// One status per session, in order: 'completed' | 'upcoming'.
+// The session dates come from the program: every chosen weekday between the start and end date.
+// A session is completed once its end time has passed.
+const sessionStatuses = (p) => {
+    const total = Number(p.sessions || 0);
+    const weekdays = (p.days || [])
+        .map((d) => DAY_KEYS.indexOf(String(d).slice(0, 3).toLowerCase()))
+        .filter((i) => i >= 0);
+    const end = timeOf(p.endTime, 23);
+    const now = Date.now();
+    const last = parseDate(p.endDate);
+    const day = new Date(parseDate(p.startDate));
+    const out = [];
+
+    while (out.length < total && day <= last) {
+        if (weekdays.includes(day.getDay())) {
+            const endsAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), end.h, end.m);
+            out.push(endsAt.getTime() <= now ? 'completed' : 'upcoming');
+        }
+        day.setDate(day.getDate() + 1);
+    }
+    while (out.length < total) out.push('upcoming');
+    return out;
+};
+
+// Berlin and Ulm are in Germany, so their prices are shown in euros; everything else keeps the usual EGP format
+const costLabel = (amount, ...where) =>
+    /berlin|ulm/i.test(where.filter(Boolean).join(' ')) ? `EUR ${Number(amount || 0).toFixed(2)}` : money(amount);
 
 const daysLeftOf = (p) => {
     const now = new Date();
@@ -74,7 +115,7 @@ export default function MyPrograms() {
     };
 
     const isProgramKind = kind === 'programs';
-    const campusTabs = isProgramKind ? PROGRAM_CAMPUSES : EVENT_CAMPUSES;
+    const campusTabs = isProgramKind ? CAMPUS_TABS_WITH_ALL : EVENT_CAMPUSES;
 
     // what the user joined, for the chosen kind
     const mine = useMemo(() => {
@@ -213,7 +254,6 @@ export default function MyPrograms() {
                                                 >
                                                     {on && <span className="tab__dot" />}
                                                     {c.label}
-                                                    <span className="tab__count">{byStatus.filter((x) => inCampus(x, c.key)).length}</span>
                                                 </button>
                                             );
                                         })}
@@ -223,7 +263,10 @@ export default function MyPrograms() {
                                     <div className="tabs" role="tablist" aria-label="Filter by status">
                                         {STATUS_TABS.map((t) => {
                                             const on = statusFilter === t.key;
-                                            const count = mine.filter((x) => (t.key === 'completed') === finished(x)).length;
+                                            // counted for the chosen kind and the chosen campus
+                                            const count = mine.filter(
+                                                (x) => inCampus(x, campusFilter) && (t.key === 'completed') === finished(x)
+                                            ).length;
                                             return (
                                                 <button
                                                     key={t.key}
@@ -283,13 +326,13 @@ export default function MyPrograms() {
                                                             <span><CalendarDays size={14} /> {fmtDate(ev.date)}</span>
                                                             <span><Clock size={14} /> {ev.startTime} – {ev.endTime}</span>
                                                             <span><MapPin size={14} /> {ev.campus} · {ev.venue}</span>
-                                                            <span>{Number(ev.entryFee) > 0 ? money(ev.entryFee) : 'Free Entry'}</span>
+                                                            <span>{Number(ev.entryFee) > 0 ? costLabel(ev.entryFee, campusOf(ev), ev.campus) : 'Free Entry'}</span>
                                                         </span>
                                                     </span>
                                                     <span className={`mp-status${done ? ' mp-status--done' : ''}`}>
                                                         {done ? 'Completed' : 'Active'}
                                                     </span>
-                                                    {!done && (
+                                                    {!done && !eventStarted(ev) && (
                                                         <button
                                                             type="button"
                                                             className="btn btn--danger"
@@ -317,9 +360,14 @@ export default function MyPrograms() {
 
 // the opened program: details, days left, session circles and the weekly schedule
 function ProgramOpened({ p, busy, onBack, onDrop }) {
-    const statuses = sessionStatuses(p);
     const completed = isCompleted(p);
+    const statuses = sessionStatuses(p).map((st) => (completed ? 'completed' : st));
     const left = daysLeftOf(p);
+
+    // a program can only be dropped before its start date
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const notStarted = parseDate(p.startDate) > today;
 
     return (
         <div className="mp-detail">
@@ -349,45 +397,31 @@ function ProgramOpened({ p, busy, onBack, onDrop }) {
             <section className="mp-card">
                 <h2>Sessions ({statuses.length})</h2>
                 <div className="dots" aria-label="Sessions">
-                    {statuses.map((s, i) => (
-                        <span key={i} className={`dot${s === 'missed' ? ' dot--missed' : s === 'attended' ? ' dot--attended' : ''}`} title={`Session ${i + 1}: ${s}`}>
+                    {statuses.map((st, i) => (
+                        <span
+                            key={i}
+                            className="dot"
+                            style={st === 'completed' ? { background: 'var(--red)', borderColor: 'var(--red)', color: '#fff' } : undefined}
+                            title={`Session ${i + 1}: ${st}`}
+                        >
                             {i + 1}
                         </span>
                     ))}
                 </div>
                 <div className="dots-legend">
-                    <span><i className="l-attended" />Attended</span>
-                    <span><i className="l-missed" />Missed</span>
+                    <span><i style={{ background: 'var(--red)', borderColor: 'var(--red)' }} />Completed</span>
                     <span><i />Upcoming</span>
-                </div>
-            </section>
-
-            <section className="mp-card">
-                <h2>Weekly schedule</h2>
-                <div className="sched">
-                    {DAYS.map((d) => {
-                        const on = (p.days || []).includes(d);
-                        return (
-                            <div key={d} className={`sched__day${on ? ' sched__day--on' : ''}`}>
-                                <b>{d}</b>
-                                {on && (
-                                    <>
-                                        <strong>{p.title}</strong>
-                                        <small>{p.startTime} – {p.endTime}</small>
-                                    </>
-                                )}
-                            </div>
-                        );
-                    })}
                 </div>
             </section>
 
             {!completed && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-                    <p className="program-card__price">{money(p.cost)}</p>
-                    <button type="button" className="btn btn--danger" disabled={busy} onClick={onDrop}>
-                        <XCircle size={15} /> {busy ? 'Leaving…' : 'Drop Program'}
-                    </button>
+                    <p className="program-card__price">{costLabel(p.cost, p.campus, p.university, whereOf(p))}</p>
+                    {notStarted && (
+                        <button type="button" className="btn btn--danger" disabled={busy} onClick={onDrop}>
+                            <XCircle size={15} /> {busy ? 'Leaving…' : 'Drop Program'}
+                        </button>
+                    )}
                 </div>
             )}
         </div>

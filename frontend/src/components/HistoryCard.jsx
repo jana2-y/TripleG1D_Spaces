@@ -1,4 +1,4 @@
-import { Clock, MapPin, ArrowRight, Flag, Trophy, Dumbbell } from 'lucide-react';
+import { Clock, MapPin, CalendarDays, ArrowRight, Flag, Trophy, Dumbbell } from 'lucide-react';
 
 const categoryIcons = { '5V5 TURF': Flag, TOURNAMENT: Trophy, TRAINING: Dumbbell };
 const statusLabels = { active: 'Confirmed', finished: 'Completed', cancelled: 'Cancelled' };
@@ -15,37 +15,34 @@ const formatDate = (iso) => {
     return `${weekday}, ${d.getDate()} ${month}${year}`;
 };
 
+// one short, wide row: title + category, then place, day and time | status and button
 export default function HistoryCard({ booking, state, onView }) {
-    const { startsAt, endsAt, category, title, description, place, venue } = booking;
+    const { startsAt, endsAt, category, title, place, venue } = booking;
     const CategoryIcon = categoryIcons[category] ?? MapPin;
 
     return (
         <article className={`history-card history-card--${state}`}>
-            <div className="history-card__row">
-                <span className="history-card__time">
-                    <Clock size={15} strokeWidth={2} />
-                    {formatTime(startsAt)} – {formatTime(endsAt)}
-                </span>
-                <span className="history-card__date">{formatDate(startsAt)}</span>
+            <div className="history-card__main">
+                <div className="history-card__head">
+                    <h3 className="history-card__title">{title}</h3>
+                    <span className="history-card__chip">
+                        <CategoryIcon size={13} strokeWidth={2} /> {category}
+                    </span>
+                </div>
+
+                <div className="history-card__meta">
+                    <span><MapPin size={15} strokeWidth={1.8} /> {place ?? venue}{place && venue ? ` · ${venue}` : ''}</span>
+                    <span><CalendarDays size={15} strokeWidth={1.8} /> {formatDate(startsAt)}</span>
+                    <span><Clock size={15} strokeWidth={1.8} /> {formatTime(startsAt)} – {formatTime(endsAt)}</span>
+                </div>
             </div>
 
-            <span className="history-card__chip">
-                <CategoryIcon size={13} strokeWidth={2} /> {category}
-            </span>
-
-            <h3 className="history-card__title">{title}</h3>
-            {description && <p className="history-card__desc">{description}</p>}
-
-            <div className="history-card__strip">
-                <span className="history-card__where">
-                    <MapPin size={15} strokeWidth={1.8} /> {place ?? venue}{place && venue ? ` · ${venue}` : ''}
-                </span>
+            <div className="history-card__end">
                 <b className={`history-card__status history-card__status--${state}`}>{statusLabels[state]}</b>
+                <button type="button" className="history-card__btn" onClick={() => onView(booking)}>
+                    View Booking Summary <ArrowRight size={18} strokeWidth={2} />
+                </button>
             </div>
-
-            <button type="button" className="history-card__btn" onClick={() => onView(booking)}>
-                View Booking Summary <ArrowRight size={18} strokeWidth={2} />
-            </button>
         </article>
     );
 }

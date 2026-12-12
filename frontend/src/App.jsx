@@ -30,6 +30,7 @@ import AddEvent from './pages/AdminPages/addEvent';
 import AddOffer from './pages/AdminPages/addOffer';
 import AdminUsers from './pages/AdminPages/adminUsers';
 import ManageEvents from './pages/AdminPages/manageEvents';
+import AdminReports from './pages/AdminPages/adminReports';
 
 
 // where a signed-in user should land
@@ -92,6 +93,7 @@ export default function App() {
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/rewards" element={<AdminRewards />} />
           <Route path="/reward" element={<AdminRewards />} />
+          <Route path="/admin/reports" element={<AdminReports />} />
           <Route path="/admin/events" element={<ManageEvents kind="EVENT" />} />
           <Route path="/admin/tournaments" element={<ManageEvents kind="TOURNAMENT" />} />
 

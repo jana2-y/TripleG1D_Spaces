@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-    ArrowRight, ArrowLeft, ChevronRight, Info, Layers, MapPin, Image as ImageIcon,
-} from 'lucide-react';
+import { ArrowRight, ArrowLeft, ChevronDown, ChevronRight, Info, Layers, MapPin, Image as ImageIcon } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
@@ -17,13 +15,134 @@ import { getCurrentUser } from '../../api/users';
 import { getFacilities, priceFor } from '../../api/facilities';
 import { getBookings } from '../../api/bookings';
 import { toFacility } from '../../api/adapters';
-import { CAMPUSES, CATEGORY, CAMPUS_CATEGORIES, categoryOf } from '../../utils/campusCategories';
+import {
+    CAMPUSES, CATEGORY, CAMPUS_CATEGORIES, categoryOf, buildingsOf, floorsOf,
+} from '../../utils/campusCategories';
 import '../../styles/Booking.css';
 import '../../styles/payment.css';
 import '../../styles/bookingHub.css';
+import { notify } from '../../utils/notify';
 
 // the ULM Research Center is not bookable from this page
 const BOOKING_CAMPUSES = CAMPUSES.filter((c) => !/ulm/i.test(`${c.value} ${c.label}`));
+
+// compares a facility's building / floor with the one chosen (same values as the admin's "Add facility" form)
+const sameValue = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+
+// A small rounded dropdown (used for building and floor). It looks like the campus buttons:
+// once something is chosen the button turns dark, and the list opens as a clean card.
+function PillDropdown({ label, value, options, onChange }) {
+    const [open, setOpen] = useState(false);
+    const [hover, setHover] = useState(null);
+    const ref = useRef(null);
+
+    useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+        const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+        document.addEventListener('mousedown', onDown);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    const current = options.find((o) => o.value === value);
+
+    return (
+        <div ref={ref} style={{ position: 'relative' }}>
+            <button
+                type="button"
+                aria-label={label}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                onClick={() => setOpen((o) => !o)}
+                style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.9rem',
+                    minWidth: '10.5rem',
+                    padding: '0.75rem 1.1rem 0.75rem 1.3rem',
+                    borderWidth: 1,
+                    borderStyle: 'solid',
+                    borderColor: current ? 'var(--maroon)' : 'var(--border)',
+                    borderRadius: '999px',
+                    background: '#fff',
+                    font: 'inherit',
+                    fontSize: '0.92rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    ...(current ? { background: 'var(--maroon)', color: 'var(--gold)' } : {}),
+                }}
+            >
+                <span>{current ? current.label : label}</span>
+                <ChevronDown
+                    size={17}
+                    strokeWidth={2.2}
+                    style={{ flex: 'none', transition: 'transform .15s', transform: open ? 'rotate(180deg)' : 'none' }}
+                />
+            </button>
+
+            {open && (
+                <ul
+                    role="listbox"
+                    style={{
+                        position: 'absolute',
+                        top: 'calc(100% + 0.45rem)',
+                        left: 0,
+                        zIndex: 30,
+                        minWidth: '100%',
+                        maxHeight: '16rem',
+                        overflowY: 'auto',
+                        margin: 0,
+                        padding: '0.35rem',
+                        listStyle: 'none',
+                        background: '#fff',
+                        border: '1px solid var(--border)',
+                        borderRadius: '1rem',
+                        boxShadow: '0 14px 30px rgba(17, 17, 17, 0.16)',
+                    }}
+                >
+                    {options.map((o) => {
+                        const selected = o.value === value;
+                        return (
+                            <li key={o.value} role="option" aria-selected={selected}>
+                                <button
+                                    type="button"
+                                    onMouseEnter={() => setHover(o.value)}
+                                    onMouseLeave={() => setHover(null)}
+                                    onClick={() => { onChange(o.value); setOpen(false); }}
+                                    style={{
+                                        display: 'block',
+                                        width: '100%',
+                                        padding: '0.65rem 0.95rem',
+                                        border: 0,
+                                        borderRadius: '0.7rem',
+                                        background: selected ? '#F5EEDC' : hover === o.value ? '#FAF5E8' : 'transparent',
+                                        color: 'inherit',
+                                        font: 'inherit',
+                                        fontSize: '0.9rem',
+                                        fontWeight: selected ? 700 : 500,
+                                        textAlign: 'left',
+                                        whiteSpace: 'nowrap',
+                                        cursor: 'pointer',
+                                    }}
+                                >
+                                    {o.label}
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+        </div>
+    );
+}
+
+// Berlin facilities are priced in euros
+const currencyOf = (campus) => (campus === 'BERLIN' ? 'EUR' : 'EGP');
 
 const ROLE_LABELS = { STUDENT: 'students', STAFF: 'staff', COACH: 'coaches', EXTERNAL_GUEST: 'external users' };
 
@@ -84,6 +203,8 @@ export default function Booking() {
 
     const [campus, setCampus] = useState('GIU');
     const [category, setCategory] = useState(null);
+    const [building, setBuilding] = useState(null);      // building > floor > room
+    const [floor, setFloor] = useState(null);
     const [facilityId, setFacilityId] = useState('');
     const [campusVenueList, setCampusVenueList] = useState(null);
 
@@ -157,16 +278,41 @@ export default function Booking() {
         [campusFacilities, facilityId]
     );
 
+    // Tutorial rooms and labs, laboratories and lecture / exam halls are chosen building > floor > room.
+    // The buildings and floors are the same lists the admin uses in the "Add facility" form,
+    // and a room only shows up once the admin has added it to that building and floor.
+    const usesBuildings =
+        Boolean(category) && /tutorial|laborator|lecture/i.test(`${CATEGORY[category]?.title ?? ''} ${category}`);
+    const showRooms = !usesBuildings || Boolean(building && floor);
+    const rooms = usesBuildings
+        ? categoryFacilities.filter((f) => sameValue(f.building, building) && sameValue(f.floor, floor))
+        : categoryFacilities;
+
     const chooseCampus = (v) => {
         setCampus(v);
         setCategory(null);
+        setBuilding(null);
+        setFloor(null);
         setFacilityId('');
         setSelection(null);
         setReserveError(null);
     };
 
+    const chooseBuilding = (b) => {
+        setBuilding(b);
+        setFloor(null);
+        setFacilityId('');
+    };
+
+    const chooseFloor = (value) => {
+        setFloor(value);
+        setFacilityId('');
+    };
+
     const chooseCategory = (key) => {
         setCategory(key);
+        setBuilding(null);
+        setFloor(null);
         setFacilityId('');
         setSelection(null);
     };
@@ -187,7 +333,11 @@ export default function Booking() {
     // a date & time only counts if it was picked for the facility that is selected right now
     const dateTime = selection && facility && selection.facilityId === facility.id ? selection : null;
 
-    const fee = facility && user ? priceFor(facility, user.role, dateTime?.start) : null;
+    // one slot, or two slots in a row (the server recalculates the real price when the slot is held)
+    const slotCount = dateTime?.slots ?? 1;
+    const scheduleArg = slotCount > 1 ? dateTime.scheduleIds : dateTime?.scheduleId;
+    const fee = facility && user ? priceFor(facility, user.role, dateTime?.start) * slotCount : null;
+    const currency = currencyOf(campus);          // Berlin facilities are priced in EUR
     const canReserve = Boolean(facility?.isOpen && dateTime?.scheduleId) && !reserving;
 
     const dateHint = !facility
@@ -199,7 +349,8 @@ export default function Booking() {
         setReserveError(null);
         setReserving(true);
         try {
-            await window.TripleG1D_API.rescheduleBooking(original.id, dateTime.scheduleId);
+            await window.TripleG1D_API.rescheduleBooking(original.id, scheduleArg);
+            notify({ kind: 'info', title: 'Booking rescheduled', text: `${facility?.label ?? original.title} was moved to a new day and time.`, to: '/past-bookings' });
             reloadUser();
             navigate('/past-bookings', { state: { newBookingId: original.id } });
         } catch (err) {
@@ -215,7 +366,7 @@ export default function Booking() {
         setReserveError(null);
         setReserving(true);
         try {
-            const result = await window.TripleG1D_API.holdSlot(facility.id, dateTime.scheduleId);
+            const result = await window.TripleG1D_API.holdSlot(facility.id, scheduleArg);
             setHeld(result);
         } catch (err) {
             setReserveError(err.message);
@@ -236,14 +387,22 @@ export default function Booking() {
             mappedMethod ||
             (method === 'cash' ? 'CASH' : method === 'card' ? 'CARD' : 'UNIVERSITY_CREDIT');
 
-        const checkoutResult = await window.TripleG1D_API.checkout({
-            facilityId: facility.id,
-            scheduleId: dateTime.scheduleId,
-            bookingId: held?.data?.id,
-            paymentMethod: chosenMethod,
-            cardLast4: details?.last4 || null,
-            discountCode: discountCode || user?.discountCode || null,
-        });
+        let checkoutResult;
+        try {
+            checkoutResult = await window.TripleG1D_API.checkout({
+                facilityId: facility.id,
+                scheduleId: scheduleArg,
+                bookingId: held?.data?.id,
+                paymentMethod: chosenMethod,
+                cardLast4: details?.last4 || null,
+                discountCode: discountCode || user?.discountCode || null,
+            });
+        } catch (err) {
+            notify({ kind: 'danger', title: 'Payment declined', text: `Your payment for ${facility.label} was declined. ${err.message ?? ''}`.trim() });
+            throw err;
+        }
+        notify({ kind: 'info', title: 'Payment successful', text: `${currency} ${Number(held?.pricing?.totalAmount ?? fee ?? 0)} paid for ${facility.label}.`, to: '/wallet' });
+        notify({ kind: 'info', title: 'Booking confirmed', text: `${facility.label} is booked. Your QR pass is in your bookings.`, to: '/past-bookings' });
 
         const confirmedBookingId = checkoutResult?.data?.booking?.id ?? held?.data?.id;
         let qrCodeImage = null;
@@ -322,7 +481,7 @@ export default function Booking() {
                                         <p className="reserve-bar__label">
                                             Price{user ? ` for ${ROLE_LABELS[user.role] ?? 'you'}` : ''}
                                         </p>
-                                        <p className="bk-detail__fee">{fee != null ? `EGP ${fee}` : '—'}</p>
+                                        <p className="bk-detail__fee">{fee != null ? `${currency} ${fee}` : '—'}</p>
                                     </>
                                 )}
                             </div>
@@ -389,6 +548,27 @@ export default function Booking() {
                                 </button>
                             );
                         })}
+
+                        {/* building and floor: next to the last category button */}
+                        {usesBuildings && (
+                            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', gridColumn: 'span 2' }}>
+                                <PillDropdown
+                                    label="Building"
+                                    value={building}
+                                    options={buildingsOf(campus).map((b) => ({ value: b, label: `Building ${b}` }))}
+                                    onChange={chooseBuilding}
+                                />
+
+                                {building && (
+                                    <PillDropdown
+                                        label="Floor"
+                                        value={floor}
+                                        options={floorsOf(campus, building).map((fl) => ({ value: fl.value, label: fl.label }))}
+                                        onChange={chooseFloor}
+                                    />
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {/* facilities of the chosen category */}
@@ -398,29 +578,47 @@ export default function Booking() {
 
                             {loading || error ? (
                                 <PageStatus loading={loading} error={error} onRetry={reload} />
-                            ) : categoryFacilities.length === 0 ? (
-                                <p className="bk-empty">No facilities have been added here yet.</p>
                             ) : (
-                                <div className="bk-facs">
-                                    {categoryFacilities.map((f) => {
-                                        const img = imageOf(f);
-                                        const price = user ? priceFor(f, user.role) : null;
-                                        return (
-                                            <button key={f.id} type="button" className="bk-fac" onClick={() => openFacility(f)}>
-                                                <span className="bk-fac__img">
-                                                    {img
-                                                        ? <img src={img} alt="" />
-                                                        : <ImageIcon size={30} strokeWidth={1.4} />}
-                                                </span>
-                                                <span className="bk-fac__body">
-                                                    <strong>{f.label}</strong>
-                                                    <small>{f.where}</small>
-                                                    {price != null && <b>EGP {price}</b>}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
+                                <>
+                                    {!showRooms && (
+                                        <p className="bk-empty">Choose a building and a floor to see the rooms.</p>
+                                    )}
+
+                                    {showRooms && (rooms.length === 0 ? (
+                                        <p className="bk-empty">
+                                            {usesBuildings
+                                                ? 'No rooms have been added to this floor yet.'
+                                                : 'No facilities have been added here yet.'}
+                                        </p>
+                                    ) : (
+                                        <div className="bk-facs">
+                                            {rooms.map((f) => {
+                                                const img = imageOf(f);
+                                                return (
+                                                    <button
+                                                        key={f.id}
+                                                        type="button"
+                                                        className="bk-fac"
+                                                        style={{ display: 'flex', flexDirection: 'column', height: 'auto', minHeight: 0, overflow: 'hidden', textAlign: 'left' }}
+                                                        onClick={() => openFacility(f)}
+                                                    >
+                                                        <span
+                                                            className="bk-fac__img"
+                                                            style={{ display: 'grid', placeItems: 'center', width: '100%', height: '10rem', flex: 'none', overflow: 'hidden' }}
+                                                        >
+                                                            {img
+                                                                ? <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                                : <ImageIcon size={30} strokeWidth={1.4} />}
+                                                        </span>
+                                                        <span className="bk-fac__body" style={{ display: 'block', flex: 'none', padding: '0.75rem 0.9rem 0.9rem' }}>
+                                                            <strong>{f.label}</strong>
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    ))}
+                                </>
                             )}
                         </>
                     )}
@@ -441,6 +639,7 @@ export default function Booking() {
             <PaymentModal
                 open={Boolean(held) && !rescheduling}
                 amount={Number(held?.pricing?.totalAmount ?? fee ?? 0)}
+                currency={currency}
                 walletBalance={Number(user?.universityCredit ?? 0)}
                 defaultMethod={user?.role === 'EXTERNAL_GUEST' ? 'card' : 'wallet'}
                 discountCode={user?.discountCode ?? ''}

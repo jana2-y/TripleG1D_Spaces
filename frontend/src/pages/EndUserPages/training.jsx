@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Dumbbell, CalendarDays, Clock, MapPin, Users, UserCheck, FolderOpen } from 'lucide-react';
+import { Dumbbell, Users, UserCheck, FolderOpen, CheckCircle2 } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
@@ -8,16 +8,24 @@ import PageStatus from '../../components/PageStatus';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
 import { getAllPrograms } from '../../api/programs';
-import { fmtDate, whereOf, isCompleted, money } from '../../utils/programs';
+import { isCompleted } from '../../utils/programs';
 import { PROGRAM_CAMPUSES, matchCampus } from '../../utils/programFilters';
 import '../../styles/history.css';
 import '../../styles/coach.css';
+
+// no "All campuses" tab here, and the ULM Research Center tab is called "GU in ULM"
+const CAMPUS_TABS = PROGRAM_CAMPUSES
+    .filter((c) => c.key !== 'ALL')
+    .map((c) => (/ulm/i.test(`${c.key} ${c.label}`) ? { ...c, label: 'GU in Ulm' } : c));
+
+// true when the logged-in user is already enrolled in this program
+const isEnrolled = (p) => Boolean(p.isEnrolled ?? p.enrolled ?? p.isRegistered ?? p.registered ?? p.alreadyEnrolled ?? p.joined);
 
 export default function Training() {
     const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
     const { data: allPrograms, loading, error, reload } = useAsync(getAllPrograms, []);
 
-    const [campusFilter, setCampusFilter] = useState('ALL');
+    const [campusFilter, setCampusFilter] = useState('GIU');
 
     // only active programs are shown here
     const programs = useMemo(() => allPrograms.filter((p) => !isCompleted(p)), [allPrograms]);
@@ -34,7 +42,7 @@ export default function Training() {
                 <div className="history__top">
                     <div>
                         <p className="history__eyebrow">
-                            <Dumbbell size={16} strokeWidth={1.8} /> Collegiate Coaching • Camps &amp; Clinics
+                            <Dumbbell size={16} strokeWidth={1.8} /> Collegiate Coaching
                         </p>
                         <h1 className="history__title">Programs</h1>
                     </div>
@@ -53,7 +61,7 @@ export default function Training() {
                 ) : (
                     <>
                         <div className="tabs" role="tablist" aria-label="Filter by campus">
-                            {PROGRAM_CAMPUSES.map((c) => {
+                            {CAMPUS_TABS.map((c) => {
                                 const active = campusFilter === c.key;
                                 const count = programs.filter((p) => matchCampus(p, c.key)).length;
                                 return (
@@ -76,28 +84,25 @@ export default function Training() {
                         {filtered.length === 0 ? (
                             <div className="history__empty">No active programs found for this campus filter.</div>
                         ) : (
-                            <div className="program-grid">
+                            <div className="hrow-list">
                                 {filtered.map((p) => (
-                                    <article key={p.id} className="program-card">
-                                        <div className="program-card__img" style={{ backgroundImage: `url(${p.image})` }}>
-                                            <span className="chip"><i className="chip__dot" />{p.categoryLabel}</span>
-                                        </div>
-                                        <div className="program-card__body" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                                    <article key={p.id} className="card hrow">
+                                        <div className="hrow__img" style={{ backgroundImage: `url(${p.image})` }} />
+                                        <div className="hrow__body">
                                             <h3>{p.title}</h3>
-                                            {p.description && (
-                                                <p style={{ fontSize: '0.83rem', color: 'var(--muted)', lineHeight: 1.45 }}>{p.description}</p>
-                                            )}
+                                            <span className="hrow__cat">{p.categoryLabel}</span>
                                             <ul className="program-card__meta">
                                                 <li><UserCheck size={15} /> {p.coachName || 'Campus Coach'}</li>
-                                                <li><CalendarDays size={15} /> {fmtDate(p.startDate)} – {fmtDate(p.endDate)}</li>
-                                                <li><Clock size={15} /> {(p.days || []).join(', ')} · {p.startTime} – {p.endTime}</li>
-                                                <li><MapPin size={15} /> {whereOf(p)}</li>
-                                                <li><Users size={15} /> {p.enrolledCount ?? 0}/{p.capacity} enrolled · {p.sessions} sessions</li>
+                                                <li><Users size={15} /> {p.enrolledCount ?? 0}/{p.capacity} students enrolled</li>
                                             </ul>
-                                            <div style={{ marginTop: 'auto', paddingTop: '0.65rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
-                                                <p className="program-card__price">{money(p.cost)}</p>
-                                                <Link to={`/programs/${p.id}`} className="btn btn--maroon">Details</Link>
-                                            </div>
+                                        </div>
+                                        <div className="hrow__end" style={{ display: 'grid', justifyItems: 'center', gap: '0.35rem' }}>
+                                            <Link to={`/programs/${p.id}`} className="btn btn--maroon">Details</Link>
+                                            {isEnrolled(p) && (
+                                                <small style={{ color: 'var(--ok, #1f7a4d)', fontSize: '0.75rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                                    <CheckCircle2 size={13} /> Enrolled
+                                                </small>
+                                            )}
                                         </div>
                                     </article>
                                 ))}

@@ -8,8 +8,14 @@ import {
 import '../styles/modal.css';      // shared backdrop
 import '../styles/picker.css';
 
-// Big popup: pick any future day, then fetch live 5:00 PM – 11:00 PM hourly time slots for that facility & date via TripleG1D_API.getSchedules(facilityId, date).
-// Slots where isAvailable === false are disabled and marked Booked/Passed.
+// Big popup: pick any future day, then fetch the hourly time slots of that facility & date via TripleG1D_API.getSchedules(facilityId, date).
+// Opening hours shown: Saturday to Thursday 5 PM – 11 PM, Friday 8 AM – 11 PM (one slot = one hour).
+// The user picks ONE slot, or TWO slots that follow each other. Slots where isAvailable === false are disabled.
+const hoursFor = (iso) => (fromISODate(iso).getDay() === 5 ? { from: 8, to: 23 } : { from: 17, to: 23 });   // 5 = Friday
+const hourOf = (t) => parseInt(String(t ?? '').slice(0, 2), 10);
+const hhmm = (t) => String(t ?? '').slice(0, 5);
+const follows = (a, b) => hhmm(a.end) === hhmm(b.start) || hhmm(b.end) === hhmm(a.start);
+
 export default function DateTimePickerModal({ facility, value, onSelect, onClose }) {
     const closeRef = useRef(null);
 
@@ -28,8 +34,9 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
     const months = useMemo(() => getBookableMonths(now, monthOffset, 2), [now, monthOffset]);
 
     const [pickedDate, setPickedDate] = useState(value?.date ?? todayISO);
-    const [pickedScheduleId, setPickedScheduleId] = useState(value?.scheduleId ?? value?.id ?? null);
-    const [pickedStart, setPickedStart] = useState(value?.start ?? null);
+    const [pickedIds, setPickedIds] = useState(
+        () => value?.scheduleIds ?? [value?.scheduleId ?? value?.id].filter((x) => x != null)
+    );
     const [schedulesByDate, setSchedulesByDate] = useState({});
     const [loadingSlots, setLoadingSlots] = useState(false);
     const [slotsError, setSlotsError] = useState(null);
@@ -92,30 +99,60 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
         () => (pickedDate ? getSlotStatuses(pickedDate, currentSchedules) : []),
         [pickedDate, currentSchedules]
     );
-    const chosen = statuses.find(
-        (s) =>
-            s.slot.isAvailable &&
-            ((pickedScheduleId != null && s.slot.id === pickedScheduleId) ||
-                (pickedStart != null && s.slot.start === pickedStart))
-    );
+
+    // only the opening hours of that weekday are offered
+    const visible = useMemo(() => {
+        if (!pickedDate) return [];
+        const { from, to } = hoursFor(pickedDate);
+        return statuses.filter(({ slot }) => {
+            const h = hourOf(slot.start);
+            return h >= from && h < to;
+        });
+    }, [pickedDate, statuses]);
+
+    // the chosen slots, in time order (one slot, or two that follow each other)
+    const chosenSlots = visible
+        .filter((s) => s.slot.isAvailable && pickedIds.includes(s.slot.id))
+        .map((s) => s.slot)
+        .sort((a, b) => hhmm(a.start).localeCompare(hhmm(b.start)));
+    const chosen = chosenSlots.length > 0;
+
+    // click a slot: add it when it directly follows (or precedes) the chosen one, click again to remove it,
+    // anything else starts a new choice
+    const toggleSlot = (slot) => {
+        setPickedIds((ids) => {
+            if (ids.includes(slot.id)) return ids.filter((i) => i !== slot.id);
+            const current = visible.map((v) => v.slot).filter((s) => ids.includes(s.id));
+            if (current.length === 1 && follows(current[0], slot)) return [...ids, slot.id];
+            return [slot.id];
+        });
+    };
+
+    // one label for the whole choice, e.g. "5:00 PM – 7:00 PM" for two slots
+    const first = chosenSlots[0];
+    const last = chosenSlots[chosenSlots.length - 1];
+    const chosenLabel = chosen
+        ? slotLabel(chosenSlots.length > 1 ? { ...first, end: last.end, endTime: last.endTime } : first)
+        : '';
 
     const pickDate = (iso) => {
         if (iso === pickedDate) return;
         setPickedDate(iso);
-        setPickedScheduleId(null);
-        setPickedStart(null);              // a new day means choosing the time again
+        setPickedIds([]);                  // a new day means choosing the time again
     };
 
     const confirm = () => {
         if (!chosen) return;
         onSelect({
-            scheduleId: chosen.slot.id,
-            id: chosen.slot.id,
+            scheduleId: first.id,                         // the first slot
+            scheduleIds: chosenSlots.map((s) => s.id),    // every chosen slot (1 or 2)
+            slots: chosenSlots.length,
+            id: first.id,
             date: pickedDate,
-            start: chosen.slot.start,
-            end: chosen.slot.end,
-            startTime: chosen.slot.startTime,
-            endTime: chosen.slot.endTime,
+            start: first.start,
+            end: last.end,
+            startTime: first.startTime,
+            endTime: last.endTime,
         });
         onClose();
     };
@@ -212,7 +249,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                     </div>
 
                     <aside className="picker__times" aria-live="polite">
-                        <h3 className="picker__times-title">{pickedDate ? formatLongDate(pickedDate) : 'Available times (5 PM – 11 PM)'}</h3>
+                        <h3 className="picker__times-title">{pickedDate ? formatLongDate(pickedDate) : 'Available times'}</h3>
 
                         {!pickedDate ? (
                             <p className="picker__hint">Pick a day on the calendar to see its times.</p>
@@ -222,14 +259,12 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                                 error={slotsError}
                                 onRetry={() => setReloadKey((k) => k + 1)}
                             />
-                        ) : statuses.length === 0 ? (
+                        ) : visible.length === 0 ? (
                             <p className="picker__hint">No scheduled slots available for this date.</p>
                         ) : (
                             <div className="slots">
-                                {statuses.map(({ slot, status }) => {
-                                    const isSelected =
-                                        (pickedScheduleId != null && pickedScheduleId === slot.id) ||
-                                        (pickedScheduleId == null && pickedStart === slot.start);
+                                {visible.map(({ slot, status }) => {
+                                    const isSelected = pickedIds.includes(slot.id);
                                     return (
                                         <button
                                             key={slot.id ?? slot.start}
@@ -237,10 +272,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                                             className={`slot slot--${status} ${isSelected ? 'slot--selected' : ''}`}
                                             disabled={slot.isAvailable === false}
                                             aria-pressed={isSelected}
-                                            onClick={() => {
-                                                setPickedScheduleId(slot.id);
-                                                setPickedStart(slot.start);
-                                            }}
+                                            onClick={() => toggleSlot(slot)}
                                         >
                                             <span>{slotLabel(slot)}</span>
                                             {slot.isAvailable === false && (
@@ -256,7 +288,9 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
 
                 <footer className="picker__foot">
                     <p className="picker__summary">
-                        {chosen ? `${formatLongDate(pickedDate)} · ${slotLabel(chosen.slot)}` : 'Choose a day, then a 1-hour slot (17:00 – 23:00).'}
+                        {chosen
+                            ? `${formatLongDate(pickedDate)} · ${chosenLabel}${chosenSlots.length > 1 ? ' (2 slots)' : ''}`
+                            : 'Choose a day, then 1 slot or 2 slots in a row. Sat–Thu 5 PM – 11 PM, Fri 8 AM – 11 PM.'}
                     </p>
                     <button type="button" className="btn btn--maroon picker__confirm" disabled={!chosen} onClick={confirm}>
                         Confirm

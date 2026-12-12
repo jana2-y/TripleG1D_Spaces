@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAsync } from './useAsync';
 import { getBookings } from '../api/bookings';
+import { getAllUsers } from '../api/operations';
 import { realBookings } from '../utils/accountState';
+import { loadNotifications, NOTIFY_EVENT } from '../utils/notify';
 
 const READ_KEY = 'tripleg1d_read_notifications';
 const keyFor = (userId) => `${READ_KEY}:${userId ?? 'anon'}`;
@@ -22,26 +24,45 @@ const saveRead = (userId, set) => {
     }
 };
 
-// There is no notifications table in the backend yet, so they are worked out from
-// the user's bookings and account status. IDs are stable so "read" survives a reload.
+const noData = async () => [];
+const HOUR = 3_600_000;
+
+// Worked out from the user's bookings and account status (there is no notifications table in the backend yet).
+// IDs are stable so "read" survives a reload.
 export function buildNotifications(bookings, user, now = Date.now()) {
     const items = [];
-    const HOUR = 3_600_000;
 
     realBookings(bookings).forEach((b) => {
         const starts = new Date(b.startsAt).getTime();
         const ends = new Date(b.endsAt).getTime();
+        const time = new Date(b.startsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-        if (b.rawStatus === 'CONFIRMED' && ends > now && starts - now < 24 * HOUR) {
-            const time = new Date(b.startsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        if (b.rawStatus === 'CONFIRMED' && starts > now) {
+            // two reminders: one day before and one hour before
+            if (starts - now <= 24 * HOUR) {
+                items.push({
+                    id: `remind24-${b.id}`, kind: 'info', time: starts - 24 * HOUR, to: '/past-bookings',
+                    title: 'Booking tomorrow',
+                    text: `${b.title} starts in less than 24 hours, at ${time}.`,
+                });
+            }
+            if (starts - now <= HOUR) {
+                items.push({
+                    id: `remind1-${b.id}`, kind: 'warn', time: starts - HOUR, to: '/past-bookings',
+                    title: 'Booking in 1 hour',
+                    text: `${b.title} starts in about an hour, at ${time}. Show your QR pass at the gate.`,
+                });
+            }
+        }
+        if (b.rawStatus === 'CONFIRMED' && starts <= now && ends > now) {
             items.push({
-                id: `soon-${b.id}`, kind: 'info', time: starts,
-                title: starts <= now ? 'Your session is on now' : 'Your session starts soon',
+                id: `soon-${b.id}`, kind: 'info', time: starts, to: '/past-bookings',
+                title: 'Your session is on now',
                 text: `${b.title} at ${time}. Show your QR pass at the gate.`,
             });
         }
         if (b.rawStatus === 'CANCELLED') {
-            items.push({ id: `cancelled-${b.id}`, kind: 'warn', time: starts, title: 'Booking cancelled', text: `${b.title} was cancelled.` });
+            items.push({ id: `cancelled-${b.id}`, kind: 'warn', time: starts, to: '/past-bookings', title: 'Booking cancelled', text: `${b.title} was cancelled.` });
         }
         if (b.rawStatus === 'EXPIRED') {
             items.push({ id: `expired-${b.id}`, kind: 'warn', time: starts, title: 'Slot hold expired', text: `The 5-minute hold on ${b.title} ran out before payment.` });
@@ -62,16 +83,59 @@ export function buildNotifications(bookings, user, now = Date.now()) {
         items.push({ id: `discount-${user.discountCode}`, kind: 'info', time: now, title: 'Welcome-back discount', text: `Your code ${user.discountCode} gives 20% off your next off-peak booking.` });
     }
 
-    return items.sort((a, b) => b.time - a.time).slice(0, 20);
+    return items;
+}
+
+// admin: a user whose cancellations reached 5 out of 5
+export function buildAdminNotifications(users) {
+    return (users ?? [])
+        .filter((u) => Number(u.cancellationCount || 0) >= 5)
+        .map((u) => ({
+            id: `cancel5-${u.id}-${u.bannedUntil ?? ''}`,
+            kind: 'danger',
+            time: u.bannedUntil ? new Date(u.bannedUntil).getTime() : Date.now(),
+            to: '/admin/users',
+            title: 'Cancellation limit reached',
+            text: `${u.fullName} reached 5 out of 5 cancellations.`,
+        }));
 }
 
 export function useNotifications(user) {
-    const { data: bookings, reload } = useAsync(getBookings, []);
     const userId = user?.id;
+    const isAdmin = String(user?.role).toUpperCase() === 'ADMIN';
+
+    const { data: bookings, reload: reloadBookings } = useAsync(isAdmin ? noData : getBookings, []);
+    const { data: users, reload: reloadUsers } = useAsync(isAdmin ? getAllUsers : noData, []);
     const [readIds, setReadIds] = useState(() => loadRead(userId));
 
-    const items = useMemo(() => buildNotifications(bookings, user), [bookings, user]);
+    // notifications saved by the pages (booking, payment, ...), refreshed whenever one is added
+    const [stored, setStored] = useState(() => loadNotifications(userId));
+    useEffect(() => {
+        const refresh = () => setStored(loadNotifications(userId));
+        refresh();
+        window.addEventListener(NOTIFY_EVENT, refresh);
+        window.addEventListener('storage', refresh);
+        return () => {
+            window.removeEventListener(NOTIFY_EVENT, refresh);
+            window.removeEventListener('storage', refresh);
+        };
+    }, [userId]);
+
+    const items = useMemo(
+        () => [
+            ...stored,
+            ...buildNotifications(bookings, user),
+            ...(isAdmin ? buildAdminNotifications(users) : []),
+        ].sort((a, b) => b.time - a.time).slice(0, 30),
+        [stored, bookings, users, user, isAdmin]
+    );
     const unreadCount = items.filter((i) => !readIds.has(i.id)).length;
+
+    const reload = useCallback(() => {
+        setStored(loadNotifications(userId));
+        reloadBookings();
+        reloadUsers();
+    }, [userId, reloadBookings, reloadUsers]);
 
     const markRead = useCallback((id) => {
         setReadIds((prev) => {

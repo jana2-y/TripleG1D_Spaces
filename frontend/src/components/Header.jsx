@@ -7,6 +7,7 @@ import { homeForRole } from '../utils/homeFor';
 import NotificationsDrawer from './NotificationsDrawer';
 import '../styles/header.css';
 import '../styles/notification.css';
+import '../styles/account.css'; // also holds the notifications panel theme
 
 // roles that do not have a wallet or rewards
 const NO_WALLET_ROLES = ['COACH', 'ADMIN'];
@@ -81,6 +82,7 @@ export default function Header({ user: propUser = null, homePath = null }) {
                 onRead={markRead}
                 onReadAll={markAllRead}
                 onClose={closeDrawer}
+                role={role}
             />
         </>
     );

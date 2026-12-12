@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, CalendarDays, Clock, Users, ArrowRight } from 'lucide-react';
+import { Plus, Users, ArrowRight } from 'lucide-react';
 
 import Header from '../../components/Header';
 import Footer from '../../components/Footer';
 import PageStatus from '../../components/PageStatus';
 import { useAsync } from '../../hooks/useAsync';
 import { getMyPrograms } from '../../api/programs';
-import { fmtDate, money, enrolledOf, isCompleted } from '../../utils/programs';
+import { money, enrolledOf, isCompleted } from '../../utils/programs';
 import '../../styles/coach.css';
 
 const UNIVERSITY_FILTERS = [
@@ -15,7 +15,7 @@ const UNIVERSITY_FILTERS = [
     { value: 'GIU', label: 'GIU' },
     { value: 'GUC', label: 'GUC' },
     { value: 'BERLIN', label: 'GIU Berlin' },
-    { value: 'ULM', label: 'ULM Research Center' },
+    { value: 'ULM', label: 'GU in Ulm' },
 ];
 
 const STATUS_FILTERS = [
@@ -23,6 +23,13 @@ const STATUS_FILTERS = [
     { value: 'ACTIVE', label: 'Active' },
     { value: 'COMPLETED', label: 'Completed' },
 ];
+
+// GIU Berlin and GU in Ulm programs are priced in euros, everything else in EGP
+const isEuro = (p) => p.currency === 'EUR' || p.university === 'BERLIN' || p.university === 'ULM';
+const priceOf = (p, value) =>
+    isEuro(p)
+        ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR', currencyDisplay: 'code' }).format(Number(value))
+        : money(value);
 
 function FilterRow({ label, options, value, onChange, counts }) {
     return (
@@ -58,20 +65,10 @@ function ProgramRow({ p }) {
                     <span className={`prog-status${done ? ' prog-status--done' : ''}`}>{done ? 'Completed' : 'Active'}</span>
                     {p.categoryLabel && <span className="prog-tag">{p.categoryLabel}</span>}
                 </div>
-                <ul className="prog-row__meta">
-                    <li><CalendarDays size={15} /> {fmtDate(p.startDate)} - {fmtDate(p.endDate)}</li>
-                    <li><Clock size={15} /> {p.days.join(', ')} · {p.startTime} - {p.endTime}</li>
-                    <li><Users size={15} /> {enrolledOf(p)}/{p.capacity} students</li>
-                </ul>
+                <p className="prog-row__cap"><Users size={15} /> {enrolledOf(p)} / {p.capacity} students</p>
             </div>
 
             <div className="prog-row__side">
-                <div className="prog-row__prices">
-                    <span><small>Student &amp; staff</small><strong>{money(p.cost)}</strong></span>
-                    {p.externalCost != null && p.externalCost !== '' && (
-                        <span><small>External</small><strong>{money(p.externalCost)}</strong></span>
-                    )}
-                </div>
                 <Link to={`/coach/programs/${p.id}`} className="prog-btn">
                     Details <ArrowRight size={16} />
                 </Link>

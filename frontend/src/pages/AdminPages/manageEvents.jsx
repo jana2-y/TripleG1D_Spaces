@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Plus, Trash2, CalendarDays, MapPin, Activity } from 'lucide-react';
 
@@ -12,6 +12,7 @@ import { campusName } from '../../utils/campusCategories';
 import { CampusPicker } from '../../components/CampusCategoryPicker';
 import '../../styles/account.css';
 import '../../styles/admin.css';
+import { notify } from '../../utils/notify';
 
 const STATUSES = [
     { value: 'ACTIVE', label: 'Active' },
@@ -38,6 +39,13 @@ export default function ManageEvents({ kind = 'EVENT' }) {
     const [notice, setNotice] = useState(null);
     const [actionError, setActionError] = useState(null);
 
+    // the green / red message goes away by itself after 5 seconds
+    useEffect(() => {
+        if (!notice && !actionError) return undefined;
+        const t = setTimeout(() => { setNotice(null); setActionError(null); }, 5000);
+        return () => clearTimeout(t);
+    }, [notice, actionError]);
+
     const now = new Date();
 
     // only events, or only tournaments
@@ -62,6 +70,7 @@ export default function ManageEvents({ kind = 'EVENT' }) {
         try {
             await deleteEvent(ev.id);
             setNotice(`Removed "${ev.title}".`);
+            notify({ kind: 'warn', title: isTournament ? 'Tournament removed' : 'Event removed', text: `${ev.title} was removed.`, to: isTournament ? '/admin/tournaments' : '/admin/events' });
             reload();
         } catch (err) {
             setActionError(err.message);

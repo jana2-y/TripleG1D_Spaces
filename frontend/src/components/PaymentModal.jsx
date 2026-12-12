@@ -152,7 +152,7 @@ function Field({ label, error, children, className = '' }) {
 function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet', discountCode: initialDiscount = '', onClose, onPay }) {
     const resolvedDefault = METHODS.some((m) => m.id === defaultMethod) ? defaultMethod : 'wallet';
     const [method, setMethod] = useState(resolvedDefault);
-    const [discountCode] = useState(initialDiscount);
+    const [discountCode, setDiscountCode] = useState(initialDiscount);
     const [submitted, setSubmitted] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState('');
@@ -209,7 +209,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                 amount,
                 currency,
                 details,
-                discountCode: discountCode.trim() || null,
+                discountCode: method === 'cash' ? null : (discountCode.trim() || null),
             });
         } catch (err) {
             setFailure(err?.message || 'Payment could not be completed. Please try again.');
@@ -312,6 +312,21 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                             </div>
                             <p className="pay-hint pay-hint--center">Your member badge is scanned on arrival at the gate.</p>
                         </>
+                    )}
+
+                    {/* offer code claimed on the Rewards page: the server checks it and takes the discount off the total */}
+                    {/* no discount code when paying cash at the venue */}
+                    {!isCash && (
+                        <Field label="Discount code (optional)">
+                            <input
+                                className="pay-input pay-input--mono"
+                                autoComplete="off"
+                                spellCheck={false}
+                                placeholder="Enter your offer code"
+                                value={discountCode}
+                                onChange={(e) => { setDiscountCode(e.target.value); setFailure(''); }}
+                            />
+                        </Field>
                     )}
 
                     {failure && (
