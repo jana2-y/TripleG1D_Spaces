@@ -1,0 +1,162 @@
+/* Design tokens + base styles shared by every page */
+:root {
+    --bg: #fcf9f6;
+    --surface: #ffffff;
+    --sand: #FAF5E8;
+    --sand-dark: #F5EEDC;
+    --border: #eadfd6;
+    --text: #25161a;
+    --muted: #6f6266;
+    --maroon: #1f1f23;
+    --maroon-dark: #121214;
+    --rose: #F5EEDC;
+    --rose-text: #A6192E;
+    --red: #A6192E;
+    --gold: #C9A24A;
+    --gap: 1rem;
+    --page-pad: clamp(1rem, 4vw, 3.5rem);
+}
+
+/* Everything is sized in rem, so changing this one value scales the whole page.
+   On desktop it follows the browser HEIGHT so the home page fits without scrolling. */
+html {
+    font-size: clamp(11px, 1.75vh, 17px);
+    /* was 1.9vh */
+}
+
+@media (max-width: 900px) {
+    html {
+        font-size: 15px;
+    }
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    margin: 0;
+    min-height: 100%;
+}
+
+body {
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+    margin: 0;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+button {
+    font: inherit;
+    cursor: pointer;
+}
+
+:focus-visible {
+    outline: 2px solid var(--red);
+    outline-offset: 2px;
+}
+
+.container {
+    width: 100%;
+    max-width: 1760px;
+    margin-inline: auto;
+    padding-inline: var(--page-pad);
+}
+
+/* shared buttons */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    padding: .55rem .9rem;
+    border-radius: .6rem;
+    border: 1px solid transparent;
+    font-size: .85rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background .15s, transform .15s;
+}
+
+.btn:active {
+    transform: scale(.98);
+}
+
+.btn--full {
+    width: 100%;
+}
+
+.btn--white {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.btn--white:hover {
+    background: #fffdfb;
+}
+
+.btn--danger {
+    background: var(--rose);
+    border-color: #e3b8be;
+    color: var(--rose-text);
+}
+
+.btn--danger:hover {
+    background: #f0d9dd;
+}
+
+.btn--sand {
+    background: var(--sand-dark);
+    border-color: #E3D8BC;
+    color: var(--text);
+}
+
+.btn--sand:hover {
+    background: #EBE0C4;
+}
+
+.btn--maroon {
+    background: var(--maroon);
+    color: #fff;
+}
+
+.btn--maroon:hover {
+    background: var(--red);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* flag stripe across the very top of every page: black, red, gold */
+body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 6px;
+    z-index: 9999;
+    pointer-events: none;
+    background: linear-gradient(to bottom, #1f1f23 0 33.34%, #A6192E 33.34% 66.67%, #C9A24A 66.67% 100%);
+}
