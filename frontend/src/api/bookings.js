@@ -1,10 +1,18 @@
 import { toBooking } from './adapters';
 
-// returns an ARRAY of bookings (active, finished and cancelled together)
+// returns an ARRAY of real bookings (excludes unpaid PENDING_PAYMENT / EXPIRED ghost holds)
 export async function getBookings() {
   const res = await window.TripleG1D_API.getMyBookings();
   const data = Array.isArray(res) ? res : (res?.data ?? []);
-  return data.map(toBooking);
+  return data
+    .filter((b) => !['PENDING_PAYMENT', 'EXPIRED'].includes(b.status))
+    .map(toBooking);
+}
+
+// Release an unpaid temporary hold immediately without penalty
+export async function releaseHold(bookingId, options = {}) {
+  if (!bookingId || !window.TripleG1D_API?.releaseHold) return null;
+  return await window.TripleG1D_API.releaseHold(bookingId, options);
 }
 
 // Step 1: hold the slot for 5 minutes via TripleG1D_API.holdSlot(facilityId, scheduleId)
@@ -15,13 +23,14 @@ export async function holdSlot(facilityIdOrObj, scheduleId) {
   return await window.TripleG1D_API.holdSlot(facilityIdOrObj, scheduleId);
 }
 
-// Step 2: pay for the held booking via TripleG1D_API.checkout({ facilityId, scheduleId, paymentMethod, discountCode })
-export async function checkout({ facilityId, scheduleId, paymentMethod, discountCode, bookingId, paymentGateway }) {
+// Step 2: pay for the held booking via TripleG1D_API.checkout({ facilityId, scheduleId, paymentMethod, mobileWalletPhone, discountCode })
+export async function checkout({ facilityId, scheduleId, paymentMethod, mobileWalletPhone, discountCode, bookingId, paymentGateway }) {
   return await window.TripleG1D_API.checkout({
     facilityId,
     scheduleId,
     bookingId,
     paymentMethod: paymentMethod || paymentGateway,
+    mobileWalletPhone: mobileWalletPhone || null,
     discountCode: discountCode || null,
   });
 }

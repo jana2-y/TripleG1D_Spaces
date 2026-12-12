@@ -13,7 +13,7 @@ import { getCurrentUser } from '../../api/users';
 import { createFacility } from '../../api/operations';
 import {
     CAMPUS_CATEGORIES, CATEGORY, campusName,
-    BUILDINGS, FLOORS, HAS_BUILDING, NO_CAPACITY, FREE_CATEGORIES,
+    FLOOR_LABELS, buildingsOf, floorsOf, HAS_BUILDING, NO_CAPACITY, FREE_CATEGORIES,
 } from '../../utils/campusCategories';
 import '../../styles/account.css';
 import '../../styles/coach.css';
@@ -24,6 +24,7 @@ const BLANK = {
     name: '',
     building: '',
     floor: '',
+    room: '',
     capacity: '20',
     venueState: 'OPEN',
     description: '',
@@ -63,16 +64,20 @@ export default function AddFacility() {
     const hasCapacity = !NO_CAPACITY.has(category);
     const isFree = FREE_CATEGORIES.has(category);
     const currency = campus === 'BERLIN' ? 'EUR' : 'EGP';
+    const campusBuildings = buildingsOf(campus);
+    const buildingFloors = form.building
+        ? floorsOf(campus, form.building)
+        : Object.entries(FLOOR_LABELS).map(([value, label]) => ({ value, label }));
 
     const chooseCampus = (v) => {
         setCampus(v);
         setCategory(CAMPUS_CATEGORIES[v]?.[0] ?? null);
-        setForm((f) => ({ ...f, building: '', floor: '' }));
+        setForm((f) => ({ ...f, building: '', floor: '', room: '' }));
         setNotice(null);
     };
     const chooseCategory = (v) => {
         setCategory(v);
-        setForm((f) => ({ ...f, building: '', floor: '' }));
+        setForm((f) => ({ ...f, building: '', floor: '', room: '' }));
         setNotice(null);
     };
 
@@ -81,15 +86,20 @@ export default function AddFacility() {
         setNotice(null);
 
         if (!image) return setFormError('Please add a facility picture (upload an image or paste an image URL).');
-        if (hasBuilding && (!form.building || !form.floor)) return setFormError('Please choose the building and the floor.');
         const prices = isFree
             ? [0, 0, 0, 0]
             : [form.price, form.guestPrice, form.price2, form.guestPrice2].map(Number);
         if (prices.some((p) => !(p >= 0))) return setFormError('Prices cannot be negative.');
         const [price, guest, price2, guest2] = prices;
 
-        const floorLabel = FLOORS.find((f) => f.value === form.floor)?.label ?? '';
-        const location = hasBuilding ? `Building ${form.building} · ${floorLabel}` : `${campusName(campus)} Campus`;
+        const floorLabel = FLOOR_LABELS[form.floor] ?? form.floor ?? '';
+        const cleanRoom = form.room.trim();
+        const locParts = [
+            form.building ? `Building ${form.building}` : '',
+            floorLabel,
+            cleanRoom,
+        ].filter(Boolean);
+        const location = locParts.length > 0 ? locParts.join(' · ') : `${campusName(campus)} Campus`;
 
         setBusy(true);
         try {
@@ -99,7 +109,9 @@ export default function AddFacility() {
                 category,
                 sportType: CATEGORY[category]?.title || category,
                 location,
-                ...(hasBuilding ? { building: form.building, floor: form.floor } : {}),
+                building: form.building || null,
+                floor: form.floor || null,
+                room: cleanRoom || null,
                 capacity: Number(form.capacity || 20),
                 venueState: form.venueState || 'OPEN',
                 description: form.description.trim(),
@@ -185,23 +197,23 @@ export default function AddFacility() {
                                     <section className="coach-card adm-fac-details">
                                         <h2>Details &amp; Attributes</h2>
                                         <div className="coach-grid">
-                                            {hasBuilding && (
-                                                <>
-                                                    <Field label="Building" htmlFor="f-building">
-                                                        <SelectInput id="f-building" required value={form.building}
-                                                            onChange={(e) => setForm((f) => ({ ...f, building: e.target.value, floor: '' }))}>
-                                                            <option value="">Select a building</option>
-                                                            {BUILDINGS.map((b) => <option key={b} value={b}>Building {b}</option>)}
-                                                        </SelectInput>
-                                                    </Field>
-                                                    <Field label="Floor" htmlFor="f-floor">
-                                                        <SelectInput id="f-floor" required disabled={!form.building} value={form.floor} onChange={set('floor')}>
-                                                            <option value="">Select a floor</option>
-                                                            {FLOORS.map((fl) => <option key={fl.value} value={fl.value}>{fl.label}</option>)}
-                                                        </SelectInput>
-                                                    </Field>
-                                                </>
-                                            )}
+                                            <Field label="Building (Optional)" htmlFor="f-building">
+                                                <SelectInput id="f-building" value={form.building}
+                                                    onChange={(e) => setForm((f) => ({ ...f, building: e.target.value, floor: '' }))}>
+                                                    <option value="">None / Not applicable</option>
+                                                    {campusBuildings.map((b) => <option key={b} value={b}>Building {b}</option>)}
+                                                </SelectInput>
+                                            </Field>
+                                            <Field label="Floor (Optional)" htmlFor="f-floor">
+                                                <SelectInput id="f-floor" value={form.floor} onChange={set('floor')}>
+                                                    <option value="">None / Not applicable</option>
+                                                    {buildingFloors.map((fl) => <option key={fl.value} value={fl.value}>{fl.label}</option>)}
+                                                </SelectInput>
+                                            </Field>
+                                            <Field label="Room (Optional)" htmlFor="f-room">
+                                                <TextInput id="f-room" placeholder="e.g. Room 3.12"
+                                                    value={form.room} onChange={set('room')} />
+                                            </Field>
 
                                             <Field label="Facility name" htmlFor="f-name">
                                                 <TextInput id="f-name" required

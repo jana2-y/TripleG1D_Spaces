@@ -215,8 +215,29 @@ export default function Booking() {
 
     // the 5-minute hold and the payment popup
     const [held, setHeld] = useState(null);                // response of POST /bookings/hold
+    const heldIdRef = useRef(null);
     const [reserving, setReserving] = useState(false);
     const [reserveError, setReserveError] = useState(null);
+
+    // Keep ref synced with active unpaid hold so navigating away / closing tab releases the slot immediately
+    useEffect(() => {
+        heldIdRef.current = held?.data?.id ?? null;
+    }, [held]);
+
+    useEffect(() => {
+        const releaseOnLeave = () => {
+            if (heldIdRef.current && window.TripleG1D_API?.releaseHold) {
+                const id = heldIdRef.current;
+                heldIdRef.current = null;
+                window.TripleG1D_API.releaseHold(id, { keepalive: true });
+            }
+        };
+        window.addEventListener('beforeunload', releaseOnLeave);
+        return () => {
+            window.removeEventListener('beforeunload', releaseOnLeave);
+            releaseOnLeave();
+        };
+    }, []);
 
     const universities = useMemo(() => [...new Set(allFacilities.map((f) => f.university))], [allFacilities]);
     const university = useMemo(() => matchUniversity(universities, campus), [universities, campus]);
@@ -333,10 +354,10 @@ export default function Booking() {
     // a date & time only counts if it was picked for the facility that is selected right now
     const dateTime = selection && facility && selection.facilityId === facility.id ? selection : null;
 
-    // one slot, or two slots in a row (the server recalculates the real price when the slot is held)
+    // one slot, or two slots in a row (uses explicit 2-slot price; backend confirms the exact price when held)
     const slotCount = dateTime?.slots ?? 1;
     const scheduleArg = slotCount > 1 ? dateTime.scheduleIds : dateTime?.scheduleId;
-    const fee = facility && user ? priceFor(facility, user.role, dateTime?.start) * slotCount : null;
+    const fee = facility && user ? priceFor(facility, user.role, dateTime?.start, slotCount) : null;
     const currency = currencyOf(campus);          // Berlin facilities are priced in EUR
     const canReserve = Boolean(facility?.isOpen && dateTime?.scheduleId) && !reserving;
 
@@ -376,16 +397,27 @@ export default function Booking() {
         }
     };
 
-    // Close the payment modal (the 5-minute TTL cron job releases expired holds without triggering a late-cancel penalty)
+    // Close the payment modal -> immediately release the unpaid hold so the slot unlocks right away with zero penalty
     const closePay = () => {
+        const idToRelease = heldIdRef.current ?? held?.data?.id;
+        heldIdRef.current = null;
         setHeld(null);
+        if (idToRelease && window.TripleG1D_API?.releaseHold) {
+            window.TripleG1D_API.releaseHold(idToRelease).catch(() => { });
+        }
     };
 
-    // STEP 2: pay via TripleG1D_API.checkout({ facilityId, scheduleId, paymentMethod, discountCode })
-    const handlePay = async ({ method, paymentMethod: mappedMethod, details, discountCode }) => {
+    // STEP 2: pay via TripleG1D_API.checkout({ facilityId, scheduleId, paymentMethod, mobileWalletPhone, discountCode })
+    const handlePay = async ({ method, paymentMethod: mappedMethod, mobileWalletPhone, details, discountCode }) => {
         const chosenMethod =
             mappedMethod ||
-            (method === 'cash' ? 'CASH' : method === 'card' ? 'CARD' : 'UNIVERSITY_CREDIT');
+            (method === 'cash'
+                ? 'CASH'
+                : method === 'card'
+                    ? 'CARD'
+                    : method === 'mobile_wallet'
+                        ? 'MOBILE_WALLET'
+                        : 'UNIVERSITY_CREDIT');
 
         let checkoutResult;
         try {
@@ -394,14 +426,18 @@ export default function Booking() {
                 scheduleId: scheduleArg,
                 bookingId: held?.data?.id,
                 paymentMethod: chosenMethod,
+                mobileWalletPhone: mobileWalletPhone || details?.mobileWalletPhone || details?.phone || null,
                 cardLast4: details?.last4 || null,
-                discountCode: discountCode || user?.discountCode || null,
+                discountCode: discountCode || null,
             });
         } catch (err) {
             notify({ kind: 'danger', title: 'Payment declined', text: `Your payment for ${facility.label} was declined. ${err.message ?? ''}`.trim() });
             throw err;
         }
-        notify({ kind: 'info', title: 'Payment successful', text: `${currency} ${Number(held?.pricing?.totalAmount ?? fee ?? 0)} paid for ${facility.label}.`, to: '/wallet' });
+        // Hold is now confirmed — clear ref BEFORE navigating so unmount cleanup never tries to release it
+        heldIdRef.current = null;
+        const paidTotal = Number(checkoutResult?.data?.pricingBreakdown?.totalAmount ?? held?.pricing?.totalAmount ?? fee ?? 0);
+        notify({ kind: 'info', title: 'Payment successful', text: `${paidTotal === 0 ? 'Free visit' : `${currency} ${paidTotal}`} confirmed for ${facility.label}.`, to: '/wallet' });
         notify({ kind: 'info', title: 'Booking confirmed', text: `${facility.label} is booked. Your QR pass is in your bookings.`, to: '/past-bookings' });
 
         const confirmedBookingId = checkoutResult?.data?.booking?.id ?? held?.data?.id;
@@ -481,7 +517,9 @@ export default function Booking() {
                                         <p className="reserve-bar__label">
                                             Price{user ? ` for ${ROLE_LABELS[user.role] ?? 'you'}` : ''}
                                         </p>
-                                        <p className="bk-detail__fee">{fee != null ? `${currency} ${fee}` : '—'}</p>
+                                        <p className="bk-detail__fee">
+                                            {facility.isFree ? 'Free' : fee != null ? `${currency} ${fee}` : '—'}
+                                        </p>
                                     </>
                                 )}
                             </div>
@@ -643,6 +681,7 @@ export default function Booking() {
                 walletBalance={Number(user?.universityCredit ?? 0)}
                 defaultMethod={user?.role === 'EXTERNAL_GUEST' ? 'card' : 'wallet'}
                 discountCode={user?.discountCode ?? ''}
+                checkoutType="BOOKING"
                 onClose={closePay}
                 onPay={handlePay}
             />

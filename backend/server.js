@@ -23,6 +23,7 @@ const qrController = require('./src/controllers/qrController');
 const programController = require('./src/controllers/programController');
 const eventController = require('./src/controllers/eventController');
 const rewardController = require('./src/controllers/rewardController');
+const reportController = require('./src/controllers/reportController');
 
 const app = express();
 
@@ -101,6 +102,8 @@ app.post('/api/schedules/waitlist', scheduleController.joinWaitlist);
 // MODULE 4: 5-MIN SLOT HOLD, CHECKOUT, RESCHEDULE, PRICING & CANCELLATIONS
 // ============================================================================
 app.post('/api/bookings/hold', bookingController.holdSlotForFiveMinutes);
+app.delete('/api/bookings/hold/:bookingId', bookingController.releaseHeldBooking);
+app.post('/api/bookings/hold/:bookingId/release', bookingController.releaseHeldBooking);
 app.post('/api/bookings/checkout', bookingController.createBookingAndCheckout);
 app.get('/api/bookings/my-bookings', bookingController.getUserBookings);
 app.patch('/api/bookings/:bookingId/reschedule', bookingController.rescheduleBooking);
@@ -120,6 +123,9 @@ app.get('/api/operations/analytics', qrController.getOperationsAndFinanceDashboa
 app.get('/api/operations/bookings', qrController.getAllBookingsForOperations);
 app.get('/api/admin/users', qrController.getAllUsersAdmin);
 app.patch('/api/admin/users/:userId', qrController.updateUserAdmin);
+app.get('/api/admin/reports', reportController.getAdminReports);
+app.get('/api/api/admin/reports', reportController.getAdminReports);
+app.get('/api/reports', reportController.getAdminReports);
 
 // ============================================================================
 // MODULE 6: TRAINING PROGRAMS, COACH DASHBOARD & STUDENT ENROLLMENTS
@@ -160,10 +166,17 @@ app.delete('/api/events/:eventId', eventController.deleteEvent);
 app.delete('/api/tournaments/:eventId', eventController.deleteEvent);
 
 // ============================================================================
-// MODULE 8: REWARDS CATALOG, POINTS REDEMPTION & ADMIN REWARD GRANTS
+// MODULE 8: REWARDS CATALOG, OFFERS, PROMO CODE ENGINE & ADMIN REWARD GRANTS
 // ============================================================================
 app.get('/api/rewards', rewardController.getRewardsDashboard);
+app.get('/api/offers', rewardController.getRewardsDashboard);
+app.get('/api/offers/my', rewardController.getMyOffers);
 app.post('/api/rewards/redeem', rewardController.redeemReward);
+app.post('/api/offers/claim', rewardController.redeemReward);
+app.post('/api/offers/:id/claim', rewardController.redeemReward);
+app.post('/api/rewards/validate-code', rewardController.validateDiscountCode);
+app.post('/api/offers/validate', rewardController.validateDiscountCode);
+app.post('/api/offers/validate-code', rewardController.validateDiscountCode);
 app.post('/api/rewards/items', rewardController.createRewardItem);
 app.patch('/api/rewards/items/:id', rewardController.updateRewardItem);
 app.delete('/api/rewards/items/:id', rewardController.deleteRewardItem);
@@ -186,6 +199,8 @@ app.get(['/', '/api/status'], (req, res) => {
       reschedule: 'PATCH /api/bookings/:bookingId/reschedule',
       programStudents: 'GET /api/programs/:programId/students',
       analytics: 'GET /api/operations/analytics',
+      reports: 'GET /api/admin/reports',
+      validateCode: 'POST /api/rewards/validate-code',
     },
   });
 });

@@ -1,19 +1,83 @@
 const cron = require('node-cron');
 const prisma = require('./db');
 
+// Shared helper: release expired or orphaned PENDING_PAYMENT holds and unlock their schedule slots
+async function releaseStalePendingHolds({ includeAllUnpaidOrphans = false } = {}) {
+  const now = new Date();
+  const where = includeAllUnpaidOrphans
+    ? {
+      status: 'PENDING_PAYMENT',
+      transaction: { is: null },
+      OR: [
+        { lockedUntil: { lte: now } },
+        { lockedUntil: null },
+      ],
+    }
+    : {
+      status: 'PENDING_PAYMENT',
+      OR: [
+        { lockedUntil: { lte: now } },
+        { lockedUntil: null },
+      ],
+    };
+
+  const staleBookings = await prisma.booking.findMany({
+    where,
+    include: { transaction: { select: { id: true } } },
+  });
+
+  if (staleBookings.length === 0) return 0;
+
+  let releasedCount = 0;
+  for (const booking of staleBookings) {
+    if (booking.transaction) continue;
+    const slotsToRelease = [booking.scheduleId, booking.secondScheduleId].filter(Boolean);
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.staffTask.deleteMany({ where: { bookingId: booking.id } });
+        await tx.booking.delete({ where: { id: booking.id } });
+
+        for (const sid of slotsToRelease) {
+          const otherOccupant = await tx.booking.findFirst({
+            where: {
+              OR: [{ scheduleId: sid }, { secondScheduleId: sid }],
+              status: { in: ['CONFIRMED', 'CHECKED_IN'] },
+            },
+          });
+          if (!otherOccupant) {
+            await tx.schedule.update({
+              where: { id: sid },
+              data: { isAvailable: true },
+            });
+          }
+        }
+      });
+      releasedCount += 1;
+    } catch {
+      // Ignore concurrent deletion
+    }
+  }
+  return releasedCount;
+}
+
 function initCronJobs() {
-  // Startup cleanup: Clear any existing bannedUntil dates from earlier tests so no account is locked
+  // Startup cleanup: Clear any expired bans & release any stale/orphaned unpaid PENDING_PAYMENT holds
   prisma.user
     .updateMany({
-      where: { bannedUntil: { not: null } },
-      data: { bannedUntil: null, penaltyFee: 0 },
-    })
-    .then((res) => {
-      if (res.count > 0) {
-        console.log(`[Startup] Cleared active bans on ${res.count} user account(s).`);
-      }
+      where: { bannedUntil: { lte: new Date() } },
+      data: { bannedUntil: null },
     })
     .catch(() => { });
+
+  releaseStalePendingHolds({ includeAllUnpaidOrphans: true })
+    .then((count) => {
+      if (count > 0) {
+        console.log(`[Startup] Cleaned up ${count} stale/orphaned unpaid PENDING_PAYMENT hold(s) and unlocked their slots.`);
+      }
+    })
+    .catch((err) => {
+      console.error('[Startup Cleanup Error]:', err.message);
+    });
 
   // 1. The 60-Second Slot Cleaner (Releases expired 5-minute holds & lifts expired 1-day bans)
   cron.schedule('* * * * *', async () => {
@@ -24,27 +88,9 @@ function initCronJobs() {
         data: { bannedUntil: null },
       });
 
-      const expiredBookings = await prisma.booking.findMany({
-        where: {
-          status: 'PENDING_PAYMENT',
-          lockedUntil: { lt: now },
-        },
-      });
-
-      if (expiredBookings.length > 0) {
-        for (const booking of expiredBookings) {
-          await prisma.$transaction([
-            prisma.booking.update({
-              where: { id: booking.id },
-              data: { status: 'EXPIRED' },
-            }),
-            prisma.schedule.update({
-              where: { id: booking.scheduleId },
-              data: { isAvailable: true },
-            }),
-          ]);
-        }
-        console.log(`[Cron] Released ${expiredBookings.length} expired slot holds back to public pool.`);
+      const released = await releaseStalePendingHolds();
+      if (released > 0) {
+        console.log(`[Cron] Released ${released} expired unpaid slot hold(s) back to public pool.`);
       }
     } catch (error) {
       console.error('[Cron Error] Slot cleaner failed:', error.message);
@@ -86,4 +132,4 @@ function initCronJobs() {
   console.log('⏰ Automated Background Cron Jobs Initialized.');
 }
 
-module.exports = { initCronJobs };
+module.exports = { initCronJobs, releaseStalePendingHolds };

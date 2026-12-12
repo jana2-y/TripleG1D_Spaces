@@ -53,7 +53,8 @@ export function buildMonthCells(year, month) {
     ];
 }
 
-// ---------- live time slots (5:00 PM – 11:00 PM, 6 hourly slots) ----------
+// ---------- live time slots ----------
+// Saturday–Thursday: 5:00 PM – 11:00 PM (6 hourly slots)
 export const HOURLY_SLOTS = [
     { startTime: '17:00', endTime: '18:00' },
     { startTime: '18:00', endTime: '19:00' },
@@ -62,8 +63,23 @@ export const HOURLY_SLOTS = [
     { startTime: '21:00', endTime: '22:00' },
     { startTime: '22:00', endTime: '23:00' },
 ];
-const VALID_START_SET = new Set(HOURLY_SLOTS.map((s) => s.startTime));
-const END_BY_START = Object.fromEntries(HOURLY_SLOTS.map((s) => [s.startTime, s.endTime]));
+
+// Fridays ONLY: 8:00 AM – 11:00 PM (15 hourly slots)
+export const FRIDAY_HOURLY_SLOTS = [
+    { startTime: '08:00', endTime: '09:00' },
+    { startTime: '09:00', endTime: '10:00' },
+    { startTime: '10:00', endTime: '11:00' },
+    { startTime: '11:00', endTime: '12:00' },
+    { startTime: '12:00', endTime: '13:00' },
+    { startTime: '13:00', endTime: '14:00' },
+    { startTime: '14:00', endTime: '15:00' },
+    { startTime: '15:00', endTime: '16:00' },
+    { startTime: '16:00', endTime: '17:00' },
+    ...HOURLY_SLOTS,
+];
+
+export const isFridayISO = (iso) => Boolean(iso) && fromISODate(iso).getDay() === 5;
+export const getSlotsForDate = (iso) => (isFridayISO(iso) ? FRIDAY_HOURLY_SLOTS : HOURLY_SLOTS);
 
 export const slotLabel = (slot) => `${slot.start ?? slot.startTime} – ${slot.end ?? slot.endTime}`;
 
@@ -73,14 +89,23 @@ export function getSlotStatuses(iso, liveSchedules = []) {
         ? liveSchedules
         : (liveSchedules?.schedules || liveSchedules?.data || []);
 
+    const expectedSlots = getSlotsForDate(iso);
+    const validStartSet = new Set(expectedSlots.map((s) => s.startTime));
+    const endByStart = Object.fromEntries(expectedSlots.map((s) => [s.startTime, s.endTime]));
+
     const now = new Date();
     const todayISO = toISODate(now);
 
     return list
-        .filter((s) => VALID_START_SET.has(String(s.startTime ?? s.start ?? '').trim()))
+        .filter((s) => {
+            const raw = String(s.startTime ?? s.start ?? '').trim();
+            const padded = /^\d:\d{2}$/.test(raw) ? `0${raw}` : raw;
+            return validStartSet.has(padded);
+        })
         .map((s) => {
-            const start = String(s.startTime ?? s.start).trim();
-            const end = END_BY_START[start] || String(s.endTime ?? s.end).trim();
+            const raw = String(s.startTime ?? s.start).trim();
+            const start = /^\d:\d{2}$/.test(raw) ? `0${raw}` : raw;
+            const end = endByStart[start] || String(s.endTime ?? s.end).trim();
             const slotStartTime = new Date(`${iso}T${start}:00`);
             const isElapsedToday = iso === todayISO && !isNaN(slotStartTime.getTime()) && slotStartTime < now;
             const isPastDay = iso < todayISO;
@@ -103,7 +128,8 @@ export function getSlotStatuses(iso, liveSchedules = []) {
                 slot,
                 status: available ? 'available' : (isElapsedToday || isPastDay ? 'passed' : 'booked'),
             };
-        });
+        })
+        .sort((a, b) => a.slot.start.localeCompare(b.slot.start));
 }
 
 // One date: 'past' (strictly before today) | 'full' (known to have 0 available slots) | 'open' (any today/future date)

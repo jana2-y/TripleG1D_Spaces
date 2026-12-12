@@ -46,13 +46,24 @@ export default function ProgramDetailss() {
         }
     };
 
-    // payment popup -> enroll with the chosen method (Wallet, Visa Card, or Cash)
-    const handlePay = async ({ method, paymentMethod: mappedMethod, discountCode }) => {
+    // payment popup -> enroll with the chosen method (Wallet, Visa Card, Mobile Wallet, or Cash)
+    const handlePay = async ({ method, paymentMethod: mappedMethod, mobileWalletPhone, details, discountCode }) => {
         const paymentMethod =
             mappedMethod ||
-            (method === 'cash' ? 'CASH' : method === 'card' ? 'CARD' : 'UNIVERSITY_CREDIT');
+            (method === 'cash'
+                ? 'CASH'
+                : method === 'card'
+                    ? 'CARD'
+                    : method === 'mobile_wallet'
+                        ? 'MOBILE_WALLET'
+                        : 'UNIVERSITY_CREDIT');
+        const phone = mobileWalletPhone || details?.mobileWalletPhone || details?.phone || null;
         try {
-            await enrollInProgram(p.id, paymentMethod, discountCode);
+            if (window.TripleG1D_API?.enrollProgram) {
+                await window.TripleG1D_API.enrollProgram(p.id, paymentMethod, discountCode, { mobileWalletPhone: phone });
+            } else {
+                await enrollInProgram(p.id, paymentMethod, discountCode);
+            }
         } catch (err) {
             setEnrollError(err.message);
             throw err;
@@ -151,6 +162,7 @@ export default function ProgramDetailss() {
                 walletBalance={Number(user?.universityCredit ?? 0)}
                 defaultMethod={user?.role === 'EXTERNAL_GUEST' ? 'card' : 'wallet'}
                 discountCode={user?.discountCode ?? ''}
+                checkoutType="PROGRAM"
                 onClose={() => setPaying(false)}
                 onPay={handlePay}
             />

@@ -13,7 +13,7 @@ import { getCurrentUser } from '../../api/users';
 import { getOperationsAnalytics, updateVenueState, updateFacility, deleteFacility } from '../../api/operations';
 import {
     CAMPUSES, CATEGORY, CAMPUS_CATEGORIES, campusName, categoryOf,
-    BUILDINGS, FLOORS, HAS_BUILDING, NO_CAPACITY, FREE_CATEGORIES,
+    FLOOR_LABELS, buildingsOf, floorsOf, NO_CAPACITY, FREE_CATEGORIES,
 } from '../../utils/campusCategories';
 import '../../styles/account.css';
 import '../../styles/coach.css';
@@ -133,10 +133,14 @@ export default function AdminFacilities() {
         setActionError(null);
         setEditImage(f.imageUrl || f.image || '');
         const cat = categoryOf(f) || 'sport';
-        // building and floor are stored on the facility, or only inside its location text
-        const m = /Building\s+([A-Z])\s*·\s*(.+)/.exec(f.location || '');
+        // building, floor and room are stored on the facility, or parsed from location text for older venues
+        const m = /Building\s+([A-Z0-9]+)\s*·\s*([^·]+)(?:\s*·\s*(.+))?/i.exec(f.location || '');
         const building = f.building || m?.[1] || '';
-        const floor = String(f.floor ?? FLOORS.find((fl) => fl.label === m?.[2]?.trim())?.value ?? '');
+        const matchedFloorEntry = Object.entries(FLOOR_LABELS).find(
+            ([, lbl]) => lbl.toLowerCase() === String(m?.[2] || '').trim().toLowerCase()
+        );
+        const floor = String(f.floor ?? matchedFloorEntry?.[0] ?? '');
+        const room = f.room || m?.[3]?.trim() || '';
         const n = (v) => (v === undefined || v === null ? '' : String(Number(v)));
         setEditForm({
             name: f.name || '',
@@ -144,6 +148,7 @@ export default function AdminFacilities() {
             category: cat,
             building,
             floor,
+            room,
             capacity: String(f.capacity ?? 20),
             venueState: f.venueState || 'OPEN',
             description: f.description || f.announcement || '',
@@ -177,11 +182,7 @@ export default function AdminFacilities() {
             return setEditError('Facility name is required.');
         }
         const cat = editForm.category;
-        const hasBuilding = HAS_BUILDING.has(cat);
         const isFree = FREE_CATEGORIES.has(cat);
-        if (hasBuilding && (!editForm.building || !editForm.floor)) {
-            return setEditError('Please choose the building and the floor.');
-        }
         const prices = isFree
             ? [0, 0, 0, 0]
             : [editForm.price, editForm.guestPrice, editForm.price2, editForm.guestPrice2].map(Number);
@@ -189,7 +190,13 @@ export default function AdminFacilities() {
             return setEditError('Prices cannot be negative.');
         }
         const [sp, gp, sp2, gp2] = prices;
-        const floorLabel = FLOORS.find((fl) => fl.value === editForm.floor)?.label ?? '';
+        const floorLabel = FLOOR_LABELS[editForm.floor] ?? editForm.floor ?? '';
+        const cleanRoom = (editForm.room || '').trim();
+        const locParts = [
+            editForm.building ? `Building ${editForm.building}` : '',
+            floorLabel,
+            cleanRoom,
+        ].filter(Boolean);
 
         setSavingEdit(true);
         try {
@@ -198,8 +205,10 @@ export default function AdminFacilities() {
                 campus: editForm.campus,
                 category: cat,
                 sportType: CATEGORY[cat]?.title || cat,
-                location: hasBuilding ? `Building ${editForm.building} · ${floorLabel}` : `${campusName(editForm.campus)} Campus`,
-                ...(hasBuilding ? { building: editForm.building, floor: editForm.floor } : {}),
+                location: locParts.length > 0 ? locParts.join(' · ') : `${campusName(editForm.campus)} Campus`,
+                building: editForm.building || null,
+                floor: editForm.floor || null,
+                room: cleanRoom || null,
                 capacity: Number(editForm.capacity || 20),
                 venueState: editForm.venueState,
                 description: editForm.description.trim(),
@@ -487,10 +496,13 @@ export default function AdminFacilities() {
                                 const ef = editForm;
                                 const seta = (k) => (e) => setEditForm((f) => ({ ...f, [k]: e.target.value }));
                                 const cats = CAMPUS_CATEGORIES[ef.campus] ?? [];
-                                const hasBuilding = HAS_BUILDING.has(ef.category);
                                 const hasCapacity = !NO_CAPACITY.has(ef.category);
                                 const isFree = FREE_CATEGORIES.has(ef.category);
                                 const currency = ef.campus === 'BERLIN' ? 'EUR' : 'EGP';
+                                const campusBuildings = buildingsOf(ef.campus);
+                                const buildingFloors = ef.building
+                                    ? floorsOf(ef.campus, ef.building)
+                                    : Object.entries(FLOOR_LABELS).map(([value, label]) => ({ value, label }));
                                 const pickCampus = (e) => {
                                     const v = e.target.value;
                                     setEditForm((f) => ({
@@ -523,23 +535,22 @@ export default function AdminFacilities() {
                                                     </SelectInput>
                                                 </Field>
 
-                                                {hasBuilding && (
-                                                    <>
-                                                        <Field label="Building" htmlFor="ef-building">
-                                                            <SelectInput id="ef-building" required value={ef.building}
-                                                                onChange={(e) => setEditForm((f) => ({ ...f, building: e.target.value, floor: '' }))}>
-                                                                <option value="">Select a building</option>
-                                                                {BUILDINGS.map((b) => <option key={b} value={b}>Building {b}</option>)}
-                                                            </SelectInput>
-                                                        </Field>
-                                                        <Field label="Floor" htmlFor="ef-floor">
-                                                            <SelectInput id="ef-floor" required disabled={!ef.building} value={ef.floor} onChange={seta('floor')}>
-                                                                <option value="">Select a floor</option>
-                                                                {FLOORS.map((fl) => <option key={fl.value} value={fl.value}>{fl.label}</option>)}
-                                                            </SelectInput>
-                                                        </Field>
-                                                    </>
-                                                )}
+                                                <Field label="Building (Optional)" htmlFor="ef-building">
+                                                    <SelectInput id="ef-building" value={ef.building || ''}
+                                                        onChange={(e) => setEditForm((f) => ({ ...f, building: e.target.value, floor: '' }))}>
+                                                        <option value="">None / Not applicable</option>
+                                                        {campusBuildings.map((b) => <option key={b} value={b}>Building {b}</option>)}
+                                                    </SelectInput>
+                                                </Field>
+                                                <Field label="Floor (Optional)" htmlFor="ef-floor">
+                                                    <SelectInput id="ef-floor" value={ef.floor || ''} onChange={seta('floor')}>
+                                                        <option value="">None / Not applicable</option>
+                                                        {buildingFloors.map((fl) => <option key={fl.value} value={fl.value}>{fl.label}</option>)}
+                                                    </SelectInput>
+                                                </Field>
+                                                <Field label="Room (Optional)" htmlFor="ef-room">
+                                                    <TextInput id="ef-room" placeholder="e.g. Room 3.12" value={ef.room || ''} onChange={seta('room')} />
+                                                </Field>
 
                                                 <Field label="Facility name" htmlFor="ef-name">
                                                     <TextInput id="ef-name" required value={ef.name} onChange={seta('name')} />

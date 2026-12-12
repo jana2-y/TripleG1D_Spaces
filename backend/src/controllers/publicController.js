@@ -1,4 +1,12 @@
 const prisma = require('../config/db');
+const {
+  normalizeCampus,
+  currencyForCampus,
+  getCairoNowParts,
+  getCanonicalSlotsForDate,
+  isPrintCategory,
+  isFreeFacility,
+} = require('../utils/campusHelpers');
 
 const svgFacilityBanner = (bg1, bg2, label, subtitle) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="440" viewBox="0 0 800 440">
@@ -17,20 +25,33 @@ const svgFacilityBanner = (bg1, bg2, label, subtitle) => {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
 
-const normalizeCampus = (val) => {
-  if (!val) return 'GIU';
-  const v = String(val).toUpperCase().trim();
-  if (v.includes('BERLIN') || v.includes('GERMANY')) return 'BERLIN';
-  if (v.includes('GUC') || v.includes('CAIRO')) return 'GUC';
-  return 'GIU';
-};
-
 const VALID_STATES = ['OPEN', 'EXAM_HALL', 'EVENT', 'TOURNAMENT', 'MAINTENANCE'];
 const normalizeVenueState = (val) => {
   if (!val) return 'OPEN';
   const v = String(val).toUpperCase().trim();
   if (v === 'CLOSED') return 'MAINTENANCE';
   return VALID_STATES.includes(v) ? v : 'OPEN';
+};
+
+const FLOOR_LABEL_TO_VAL = {
+  basement: 'BASEMENT',
+  'ground floor': 'GROUND',
+  ground: 'GROUND',
+  '1st floor': '1',
+  '2nd floor': '2',
+  '3rd floor': '3',
+  '4th floor': '4',
+  '5th floor': '5',
+  '6th floor': '6',
+};
+
+const parseBuildingAndFloorFromLocation = (location) => {
+  const m = /Building\s+([A-Z0-9]+)\s*[·•,-]\s*(.+)/i.exec(String(location || ''));
+  if (!m) return { building: null, floor: null };
+  const building = m[1].trim().toUpperCase();
+  const rawFloor = m[2].trim().toLowerCase();
+  const floor = FLOOR_LABEL_TO_VAL[rawFloor] || m[2].trim();
+  return { building, floor };
 };
 
 const DEFAULT_FACILITIES = [
@@ -40,6 +61,8 @@ const DEFAULT_FACILITIES = [
     category: 'sport',
     sportType: 'Padel',
     campus: 'GIU',
+    currency: 'EGP',
+    isFree: false,
     location: 'GIU Athletics Complex • Court 1',
     capacity: 4,
     description: 'Panoramic championship padel court with shock-absorbing turf, tempered glass walls, and LED floodlights.',
@@ -50,10 +73,14 @@ const DEFAULT_FACILITIES = [
     announcement: 'Open for students, staff, and external commercial bookings.',
     announcementAr: 'مفتوح للطلاب والموظفين والحجوزات الخارجية.',
     studentPrice: 100.00,
-    staffPrice: 150.00,
+    staffPrice: 100.00,
     guestPrice: 350.00,
     externalPrice: 350.00,
-    peakSurcharge: 50.00,
+    twoSlotStudentPrice: 180.00,
+    twoSlotStaffPrice: 180.00,
+    twoSlotGuestPrice: 650.00,
+    twoSlotExternalPrice: 650.00,
+    peakSurcharge: 0.00,
   },
   {
     name: 'GUC Main Football Pitch',
@@ -61,6 +88,8 @@ const DEFAULT_FACILITIES = [
     category: 'sport',
     sportType: 'Football',
     campus: 'GUC',
+    currency: 'EGP',
+    isFree: false,
     location: 'GUC Main Stadium • Pitch A',
     capacity: 22,
     description: 'Full-size FIFA-grade artificial turf football pitch with evening floodlights, team dugouts, and electronic scoreboard.',
@@ -68,13 +97,17 @@ const DEFAULT_FACILITIES = [
     venueState: 'OPEN',
     rules: 'Maximum 22 players per slot.\nTurf or molded cleats only (no metal studs).\nNo glass containers allowed pitch-side.',
     rulesAr: 'الحد الأقصى ٢٢ لاعباً. أحذية العشب الصناعي فقط.',
-    announcement: 'Evening floodlights included in peak tariff.',
+    announcement: 'Evening floodlights included.',
     announcementAr: 'تشمل الفترة المسائية إضاءة الملعب الكاملة.',
     studentPrice: 200.00,
-    staffPrice: 300.00,
+    staffPrice: 200.00,
     guestPrice: 800.00,
     externalPrice: 800.00,
-    peakSurcharge: 100.00,
+    twoSlotStudentPrice: 350.00,
+    twoSlotStaffPrice: 350.00,
+    twoSlotGuestPrice: 1500.00,
+    twoSlotExternalPrice: 1500.00,
+    peakSurcharge: 0.00,
   },
   {
     name: 'Berlin Campus Innovation Hall',
@@ -82,7 +115,11 @@ const DEFAULT_FACILITIES = [
     category: 'events',
     sportType: 'Event Hall',
     campus: 'BERLIN',
-    location: 'GIU Berlin • Building A, Ground Floor',
+    currency: 'EUR',
+    isFree: false,
+    location: 'GIU Berlin • Building 1, Ground Floor',
+    building: '1',
+    floor: 'GROUND',
     capacity: 120,
     description: 'Multi-purpose conference, workshop, and collegiate showcase hall equipped with 4K projection and spatial audio.',
     imageUrl: svgFacilityBanner('#2c3e6b', '#141e36', 'INNOVATION HALL', 'GIU BERLIN • EVENT HALLS'),
@@ -91,33 +128,33 @@ const DEFAULT_FACILITIES = [
     rulesAr: 'ممنوع تناول الطعام أو المشروبات بالقرب من أجهزة العرض.',
     announcement: 'Available for external workshops and conferences.',
     announcementAr: 'متاح لورش العمل والمؤتمرات الخارجية.',
-    studentPrice: 0.00,
-    staffPrice: 50.00,
-    guestPrice: 500.00,
-    externalPrice: 500.00,
-    peakSurcharge: 75.00,
+    studentPrice: 10.00,
+    staffPrice: 10.00,
+    guestPrice: 50.00,
+    externalPrice: 50.00,
+    twoSlotStudentPrice: 18.00,
+    twoSlotStaffPrice: 18.00,
+    twoSlotGuestPrice: 90.00,
+    twoSlotExternalPrice: 90.00,
+    peakSurcharge: 0.00,
   },
 ];
 
-// Helper: Generate initial 7 days of standard 1-hour evening schedule slots (17:00 - 23:00) for a newly created facility
+// Helper: Generate initial 7 days of hourly schedule slots (Friday 08:00-23:00; Sat-Thu 17:00-23:00)
 const generateInitialSchedulesForFacility = async (facilityId) => {
-  const defaultSlots = [
-    ['17:00', '18:00'],
-    ['18:00', '19:00'],
-    ['19:00', '20:00'],
-    ['20:00', '21:00'],
-    ['21:00', '22:00'],
-    ['22:00', '23:00'],
-  ];
-
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
+  const { todayStr } = getCairoNowParts();
+  const [y, m, day] = todayStr.split('-').map(Number);
+  const baseDate = new Date(Date.UTC(y, m - 1, day));
+  const pad = (n) => String(n).padStart(2, '0');
 
   const records = [];
   for (let d = 0; d < 7; d++) {
-    const slotDate = new Date(today);
-    slotDate.setUTCDate(today.getUTCDate() + d);
-    for (const [startTime, endTime] of defaultSlots) {
+    const slotDate = new Date(baseDate);
+    slotDate.setUTCDate(baseDate.getUTCDate() + d);
+    const isoDate = `${slotDate.getUTCFullYear()}-${pad(slotDate.getUTCMonth() + 1)}-${pad(slotDate.getUTCDate())}`;
+    const slotsForDay = getCanonicalSlotsForDate(isoDate);
+
+    for (const [startTime, endTime] of slotsForDay) {
       records.push({
         facilityId: Number(facilityId),
         date: slotDate,
@@ -147,10 +184,19 @@ const formatFacilityRecord = (f, isAr = false) => {
     `${f.campus} • ${String(f.category || 'FACILITY').toUpperCase()}`
   );
   const photo = f.imageUrl || fallbackImg;
-  const studentPrice = Number(f.studentPrice ?? 0);
-  const staffPrice = Number(f.staffPrice ?? studentPrice);
-  const guestPrice = Number(f.guestPrice ?? f.externalPrice ?? 0);
-  const externalPrice = Number(f.externalPrice ?? f.guestPrice ?? 0);
+  const freeFlag = isFreeFacility(f);
+  const currency = currencyForCampus(f.campus);
+  const parsedLoc = parseBuildingAndFloorFromLocation(f.location);
+
+  const studentPrice = freeFlag ? 0 : Number(f.studentPrice ?? 0);
+  const staffPrice = freeFlag ? 0 : Number(f.staffPrice ?? studentPrice);
+  const guestPrice = freeFlag ? 0 : Number(f.guestPrice ?? f.externalPrice ?? 0);
+  const externalPrice = freeFlag ? 0 : Number(f.externalPrice ?? f.guestPrice ?? 0);
+
+  const twoSlotStudentPrice = freeFlag ? 0 : Number(f.twoSlotStudentPrice ?? 0);
+  const twoSlotStaffPrice = freeFlag ? 0 : Number(f.twoSlotStaffPrice ?? twoSlotStudentPrice);
+  const twoSlotGuestPrice = freeFlag ? 0 : Number(f.twoSlotGuestPrice ?? f.twoSlotExternalPrice ?? 0);
+  const twoSlotExternalPrice = freeFlag ? 0 : Number(f.twoSlotExternalPrice ?? f.twoSlotGuestPrice ?? 0);
 
   return {
     id: f.id,
@@ -159,7 +205,12 @@ const formatFacilityRecord = (f, isAr = false) => {
     category: f.category,
     sportType: f.sportType || f.category || 'General',
     campus: f.campus,
+    currency,
+    isFree: freeFlag,
     location: f.location || `${f.campus} Campus`,
+    building: f.building || parsedLoc.building || null,
+    floor: f.floor || parsedLoc.floor || null,
+    room: f.room || null,
     capacity: f.capacity ?? 20,
     description: f.description || f.announcement || `${f.name} at ${f.campus} campus.`,
     imageUrl: photo,
@@ -173,7 +224,15 @@ const formatFacilityRecord = (f, isAr = false) => {
     staffPrice,
     guestPrice,
     externalPrice,
-    peakSurcharge: Number(f.peakSurcharge ?? 50),
+    twoSlotStudentPrice,
+    twoSlotStaffPrice,
+    twoSlotGuestPrice,
+    twoSlotExternalPrice,
+    studentPrice2Slots: twoSlotStudentPrice,
+    staffPrice2Slots: twoSlotStaffPrice,
+    guestPrice2Slots: twoSlotGuestPrice,
+    externalPrice2Slots: twoSlotExternalPrice,
+    peakSurcharge: freeFlag ? 0 : Number(f.peakSurcharge ?? 0),
     hoursPlayed: f.hoursPlayed ?? 0,
     maintenanceLimit: f.maintenanceLimit ?? 50,
     isActive: f.isActive !== false,
@@ -190,14 +249,14 @@ const getPublicFacilities = async (req, res) => {
     }
 
     const { campus, category, lang = 'en' } = req.query;
-    const isAr = lang.toLowerCase() === 'ar';
+    const isAr = String(lang || 'en').toLowerCase() === 'ar';
     const filter = { isActive: true };
 
     if (campus && String(campus).toUpperCase() !== 'ALL') {
       filter.campus = normalizeCampus(campus);
     }
     if (category && String(category).toUpperCase() !== 'ALL') {
-      filter.category = category;
+      filter.category = String(category).trim();
     }
 
     const facilities = await prisma.facility.findMany({
@@ -228,8 +287,8 @@ const updateVenueState = async (req, res) => {
       where: { id: parseInt(id, 10) },
       data: {
         venueState: normalizedState,
-        ...(announcement && { announcement }),
-        ...(announcementAr && { announcementAr }),
+        ...(announcement !== undefined && { announcement }),
+        ...(announcementAr !== undefined && { announcementAr }),
       },
     });
 
@@ -271,6 +330,9 @@ const createFacility = async (req, res) => {
       sportType,
       campus = 'GIU',
       location,
+      building,
+      floor,
+      room,
       capacity = 20,
       description,
       imageUrl,
@@ -281,12 +343,23 @@ const createFacility = async (req, res) => {
       rulesAr,
       announcement,
       announcementAr,
+      isFree,
       studentPrice,
       price,
       staffPrice,
       guestPrice,
       externalPrice,
-      peakSurcharge = 50,
+      twoSlotStudentPrice,
+      studentPrice2Slots,
+      price2,
+      twoSlotStaffPrice,
+      staffPrice2Slots,
+      twoSlotGuestPrice,
+      guestPrice2Slots,
+      guestPrice2,
+      twoSlotExternalPrice,
+      externalPrice2Slots,
+      peakSurcharge = 0,
       maintenanceLimit = 50,
     } = req.body;
 
@@ -295,25 +368,72 @@ const createFacility = async (req, res) => {
     }
 
     const normalizedCampus = normalizeCampus(campus);
+    const resolvedCurrency = currencyForCampus(normalizedCampus);
     const normalizedState = normalizeVenueState(venueState);
-    const resolvedStudentPrice = Number(studentPrice ?? price ?? 100);
-    const resolvedStaffPrice = Number(staffPrice ?? studentPrice ?? price ?? 150);
-    const resolvedGuestPrice = Number(guestPrice ?? externalPrice ?? 350);
+    const cleanCategory = String(category || 'sport').trim();
+    const cleanSportType = sportType ? String(sportType).trim() : cleanCategory;
+    const freeFlag = Boolean(isFree) || isPrintCategory(cleanCategory, cleanSportType);
+
+    const parsed1SlotInternal = Number(studentPrice ?? price ?? 0);
+    const parsed1SlotStaff = Number(staffPrice ?? studentPrice ?? price ?? parsed1SlotInternal);
+    const parsed1SlotExternal = Number(guestPrice ?? externalPrice ?? 0);
+
+    const raw2SlotInternal = twoSlotStudentPrice ?? studentPrice2Slots ?? price2 ?? 0;
+    const raw2SlotStaff = twoSlotStaffPrice ?? staffPrice2Slots ?? raw2SlotInternal;
+    const raw2SlotExternal = twoSlotGuestPrice ?? twoSlotExternalPrice ?? guestPrice2Slots ?? externalPrice2Slots ?? guestPrice2 ?? 0;
+
+    const resolvedStudentPrice = freeFlag ? 0 : parsed1SlotInternal;
+    const resolvedStaffPrice = freeFlag ? 0 : parsed1SlotStaff;
+    const resolvedGuestPrice = freeFlag ? 0 : parsed1SlotExternal;
+    const resolvedTwoSlotStudent = freeFlag ? 0 : Number(raw2SlotInternal || 0);
+    const resolvedTwoSlotStaff = freeFlag ? 0 : Number(raw2SlotStaff || 0);
+    const resolvedTwoSlotGuest = freeFlag ? 0 : Number(raw2SlotExternal || 0);
+
+    if (
+      !freeFlag &&
+      [
+        resolvedStudentPrice,
+        resolvedStaffPrice,
+        resolvedGuestPrice,
+        resolvedTwoSlotStudent,
+        resolvedTwoSlotStaff,
+        resolvedTwoSlotGuest,
+      ].some((v) => !Number.isFinite(v) || v < 0)
+    ) {
+      return res.status(400).json({ message: 'Prices must be valid non-negative numbers.' });
+    }
+
+    const parsedLoc = parseBuildingAndFloorFromLocation(location);
+    const resolvedBuilding = building !== undefined
+      ? (String(building || '').trim() || null)
+      : parsedLoc.building;
+    const resolvedFloor = floor !== undefined
+      ? (String(floor || '').trim() || null)
+      : parsedLoc.floor;
+    const resolvedRoom = room !== undefined
+      ? (String(room || '').trim() || null)
+      : null;
+
     const resolvedImage = imageUrl || image || photo || svgFacilityBanner(
       '#7a1128',
       '#3c0814',
       String(name).trim().slice(0, 22).toUpperCase(),
-      `${normalizedCampus} • ${String(category).toUpperCase()}`
+      `${normalizedCampus} • ${cleanCategory.toUpperCase()}`
     );
 
     const facility = await prisma.facility.create({
       data: {
         name: String(name).trim(),
         nameAr: nameAr ? String(nameAr).trim() : null,
-        category: String(category || 'sport').trim(),
-        sportType: sportType ? String(sportType).trim() : String(category || 'sport').trim(),
+        category: cleanCategory,
+        sportType: cleanSportType,
         campus: normalizedCampus,
+        currency: resolvedCurrency,
+        isFree: freeFlag,
         location: location ? String(location).trim() : `${normalizedCampus} Campus`,
+        building: resolvedBuilding,
+        floor: resolvedFloor,
+        room: resolvedRoom,
         capacity: Number(capacity || 20),
         description: description ? String(description).trim() : `Campus facility at ${normalizedCampus}.`,
         imageUrl: String(resolvedImage),
@@ -328,12 +448,16 @@ const createFacility = async (req, res) => {
         staffPrice: resolvedStaffPrice,
         guestPrice: resolvedGuestPrice,
         externalPrice: resolvedGuestPrice,
-        peakSurcharge: Number(peakSurcharge ?? 50),
+        twoSlotStudentPrice: resolvedTwoSlotStudent,
+        twoSlotStaffPrice: resolvedTwoSlotStaff,
+        twoSlotGuestPrice: resolvedTwoSlotGuest,
+        twoSlotExternalPrice: resolvedTwoSlotGuest,
+        peakSurcharge: freeFlag ? 0 : Number(peakSurcharge ?? 0),
         maintenanceLimit: Number(maintenanceLimit || 50),
       },
     });
 
-    // Auto-generate initial schedule slots for the new facility
+    // Auto-generate initial schedule slots for the new facility (Friday 8am-11pm, Sat-Thu 5pm-11pm)
     await generateInitialSchedulesForFacility(facility.id);
 
     const formatted = formatFacilityRecord(facility);
@@ -347,7 +471,7 @@ const createFacility = async (req, res) => {
   }
 };
 
-// PATCH / PUT /api/public/facilities/:id (Admin: Edit any facility attribute)
+// PATCH / PUT /api/public/facilities/:id (Admin: Edit any facility attribute including 1-slot & 2-slot pricing)
 const updateFacility = async (req, res) => {
   try {
     const facilityId = parseInt(req.params.id, 10);
@@ -367,6 +491,9 @@ const updateFacility = async (req, res) => {
       sportType,
       campus,
       location,
+      building,
+      floor,
+      room,
       capacity,
       description,
       imageUrl,
@@ -377,11 +504,22 @@ const updateFacility = async (req, res) => {
       rulesAr,
       announcement,
       announcementAr,
+      isFree,
       studentPrice,
       price,
       staffPrice,
       guestPrice,
       externalPrice,
+      twoSlotStudentPrice,
+      studentPrice2Slots,
+      price2,
+      twoSlotStaffPrice,
+      staffPrice2Slots,
+      twoSlotGuestPrice,
+      guestPrice2Slots,
+      guestPrice2,
+      twoSlotExternalPrice,
+      externalPrice2Slots,
       peakSurcharge,
       maintenanceLimit,
       isActive,
@@ -392,8 +530,24 @@ const updateFacility = async (req, res) => {
     if (nameAr !== undefined) data.nameAr = nameAr ? String(nameAr).trim() : null;
     if (category !== undefined && String(category).trim()) data.category = String(category).trim();
     if (sportType !== undefined) data.sportType = sportType ? String(sportType).trim() : null;
-    if (campus !== undefined) data.campus = normalizeCampus(campus);
-    if (location !== undefined) data.location = location ? String(location).trim() : null;
+
+    if (campus !== undefined) {
+      const nextCampus = normalizeCampus(campus);
+      data.campus = nextCampus;
+      data.currency = currencyForCampus(nextCampus);
+    }
+
+    if (location !== undefined) {
+      data.location = location ? String(location).trim() : null;
+      if (building === undefined && floor === undefined) {
+        const parsedLoc = parseBuildingAndFloorFromLocation(location);
+        if (parsedLoc.building) data.building = parsedLoc.building;
+        if (parsedLoc.floor) data.floor = parsedLoc.floor;
+      }
+    }
+    if (building !== undefined) data.building = building && String(building).trim() ? String(building).trim() : null;
+    if (floor !== undefined) data.floor = floor && String(floor).trim() ? String(floor).trim() : null;
+    if (room !== undefined) data.room = room && String(room).trim() ? String(room).trim() : null;
     if (capacity !== undefined && capacity !== '') data.capacity = Number(capacity);
     if (description !== undefined) data.description = description ? String(description).trim() : null;
 
@@ -410,26 +564,91 @@ const updateFacility = async (req, res) => {
     if (announcement !== undefined) data.announcement = announcement ? String(announcement).trim() : null;
     if (announcementAr !== undefined) data.announcementAr = announcementAr ? String(announcementAr).trim() : null;
 
-    if (studentPrice !== undefined || price !== undefined) {
-      const sp = Number(studentPrice ?? price);
-      if (!isNaN(sp)) {
+    const effectiveCategory = data.category ?? existing.category;
+    const effectiveSportType = data.sportType ?? existing.sportType;
+    const nextIsFree =
+      isFree !== undefined
+        ? Boolean(isFree) || isPrintCategory(effectiveCategory, effectiveSportType)
+        : isPrintCategory(effectiveCategory, effectiveSportType)
+          ? true
+          : (category !== undefined ? false : Boolean(existing.isFree));
+
+    if (isFree !== undefined || category !== undefined) {
+      data.isFree = nextIsFree;
+    }
+
+    if (nextIsFree) {
+      data.studentPrice = 0;
+      data.staffPrice = 0;
+      data.guestPrice = 0;
+      data.externalPrice = 0;
+      data.twoSlotStudentPrice = 0;
+      data.twoSlotStaffPrice = 0;
+      data.twoSlotGuestPrice = 0;
+      data.twoSlotExternalPrice = 0;
+      data.peakSurcharge = 0;
+    } else {
+      if (studentPrice !== undefined || price !== undefined) {
+        const sp = Number(studentPrice ?? price);
+        if (!Number.isFinite(sp) || sp < 0) {
+          return res.status(400).json({ message: '1-slot internal price cannot be negative.' });
+        }
         data.studentPrice = sp;
         if (staffPrice === undefined) data.staffPrice = sp;
       }
-    }
-    if (staffPrice !== undefined && !isNaN(Number(staffPrice))) {
-      data.staffPrice = Number(staffPrice);
-    }
-    if (guestPrice !== undefined || externalPrice !== undefined) {
-      const gp = Number(guestPrice ?? externalPrice);
-      if (!isNaN(gp)) {
+      if (staffPrice !== undefined) {
+        const stp = Number(staffPrice);
+        if (!Number.isFinite(stp) || stp < 0) {
+          return res.status(400).json({ message: '1-slot staff price cannot be negative.' });
+        }
+        data.staffPrice = stp;
+      }
+      if (guestPrice !== undefined || externalPrice !== undefined) {
+        const gp = Number(guestPrice ?? externalPrice);
+        if (!Number.isFinite(gp) || gp < 0) {
+          return res.status(400).json({ message: '1-slot external price cannot be negative.' });
+        }
         data.guestPrice = gp;
         data.externalPrice = gp;
       }
+
+      // 2-slot Internal pricing
+      const rawTwoSlotInternal = twoSlotStudentPrice ?? studentPrice2Slots ?? price2;
+      if (rawTwoSlotInternal !== undefined && rawTwoSlotInternal !== '') {
+        const sp2 = Number(rawTwoSlotInternal);
+        if (!Number.isFinite(sp2) || sp2 < 0) {
+          return res.status(400).json({ message: '2-slot internal price cannot be negative.' });
+        }
+        data.twoSlotStudentPrice = sp2;
+        if (twoSlotStaffPrice === undefined && staffPrice2Slots === undefined) {
+          data.twoSlotStaffPrice = sp2;
+        }
+      }
+      const rawTwoSlotStaff = twoSlotStaffPrice ?? staffPrice2Slots;
+      if (rawTwoSlotStaff !== undefined && rawTwoSlotStaff !== '') {
+        const stp2 = Number(rawTwoSlotStaff);
+        if (!Number.isFinite(stp2) || stp2 < 0) {
+          return res.status(400).json({ message: '2-slot staff price cannot be negative.' });
+        }
+        data.twoSlotStaffPrice = stp2;
+      }
+
+      // 2-slot External pricing
+      const rawTwoSlotExternal = twoSlotGuestPrice ?? twoSlotExternalPrice ?? guestPrice2Slots ?? externalPrice2Slots ?? guestPrice2;
+      if (rawTwoSlotExternal !== undefined && rawTwoSlotExternal !== '') {
+        const gp2 = Number(rawTwoSlotExternal);
+        if (!Number.isFinite(gp2) || gp2 < 0) {
+          return res.status(400).json({ message: '2-slot external price cannot be negative.' });
+        }
+        data.twoSlotGuestPrice = gp2;
+        data.twoSlotExternalPrice = gp2;
+      }
+
+      if (peakSurcharge !== undefined && !isNaN(Number(peakSurcharge))) {
+        data.peakSurcharge = Number(peakSurcharge);
+      }
     }
-    if (peakSurcharge !== undefined && !isNaN(Number(peakSurcharge))) {
-      data.peakSurcharge = Number(peakSurcharge);
-    }
+
     if (maintenanceLimit !== undefined && !isNaN(Number(maintenanceLimit))) {
       data.maintenanceLimit = Number(maintenanceLimit);
     }
@@ -504,7 +723,12 @@ const deleteFacility = async (req, res) => {
         where: {
           OR: [
             { facilityId },
-            ...(scheduleIds.length > 0 ? [{ scheduleId: { in: scheduleIds } }] : []),
+            ...(scheduleIds.length > 0
+              ? [
+                { scheduleId: { in: scheduleIds } },
+                { secondScheduleId: { in: scheduleIds } },
+              ]
+              : []),
           ],
         },
       });

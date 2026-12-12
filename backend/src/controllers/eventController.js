@@ -1,4 +1,14 @@
 const prisma = require('../config/db');
+const {
+  normalizeCampus,
+  currencyForCampus,
+  toEGP,
+  validateStrictPhone,
+  maskPhone,
+  parsePaymentMethod,
+  validateAndResolveDiscount,
+  markDiscountUsed,
+} = require('../utils/campusHelpers');
 
 const svgEventBanner = (bg1, bg2, label, subtitle) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420" viewBox="0 0 800 420">
@@ -90,6 +100,7 @@ const DEFAULT_EVENTS = [
     category: 'WORKSHOP',
     categoryLabel: 'Workshop',
     campus: 'BERLIN',
+    currency: 'EUR',
     venue: 'Berlin Campus Innovation Hall',
     date: '2026-12-16',
     endDate: '2026-12-16',
@@ -113,14 +124,6 @@ const ensureDefaultEventsSeeded = async () => {
   if (count === 0) {
     await prisma.campusEvent.createMany({ data: DEFAULT_EVENTS });
   }
-};
-
-const normalizeCampus = (val) => {
-  if (!val) return 'GIU';
-  const v = String(val).toUpperCase().trim();
-  if (v.includes('BERLIN') || v.includes('GERMANY')) return 'BERLIN';
-  if (v.includes('GUC') || v.includes('CAIRO')) return 'GUC';
-  return 'GIU';
 };
 
 // Resolve logged-in user ID & role
@@ -150,7 +153,7 @@ const isEventCompleted = (ev, now = new Date()) => {
   return !Number.isNaN(end.getTime()) && end < now;
 };
 
-const formatEvent = (ev, currentUserId = null, currentUserRole = null) => {
+const formatEvent = (ev, currentUserId = null, currentUserRole = null, paidRevenueMap = null) => {
   const activeRegs = (ev.registrations || []).filter((r) => r.status === 'REGISTERED');
   const myReg = currentUserId
     ? activeRegs.find((r) => Number(r.userId) === Number(currentUserId))
@@ -173,8 +176,12 @@ const formatEvent = (ev, currentUserId = null, currentUserRole = null) => {
   const isFreeVal = Boolean(ev.isFree) || (studentPriceVal === 0 && externalPriceVal === 0);
   const isExternalRole = String(currentUserRole || '').toUpperCase() === 'EXTERNAL_GUEST';
   const effectiveEntryFee = isFreeVal ? 0 : (isExternalRole ? externalPriceVal : studentPriceVal);
+  const currency = ev.currency || currencyForCampus(ev.campus);
 
   const completed = isEventCompleted(ev) || String(ev.status || '').toUpperCase() === 'COMPLETED';
+  const revStats = paidRevenueMap ? paidRevenueMap.get(Number(ev.id)) : null;
+  const revenueNative = revStats ? Number(revStats.native.toFixed(2)) : 0;
+  const revenueEGP = revStats ? Number(revStats.egp.toFixed(2)) : 0;
 
   return {
     id: ev.id,
@@ -187,6 +194,7 @@ const formatEvent = (ev, currentUserId = null, currentUserRole = null) => {
     eventType: isTournament ? 'TOURNAMENT' : 'EVENT',
     isTournament,
     campus: ev.campus,
+    currency,
     venue: ev.venue,
     date: ev.date,
     startDate: ev.date,
@@ -203,6 +211,8 @@ const formatEvent = (ev, currentUserId = null, currentUserRole = null) => {
     externalPrice: isFreeVal ? 0 : externalPriceVal,
     studentCost: isFreeVal ? 0 : studentPriceVal,
     externalCost: isFreeVal ? 0 : externalPriceVal,
+    revenue: revenueNative,
+    revenueEGP,
     prizePool: ev.prizePool || '',
     image: ev.image || svgEventBanner('#7a1128', '#3e0713', ev.title.slice(0, 20).toUpperCase(), `${ev.campus} • ${ev.categoryLabel}`),
     organizer: ev.organizer,
@@ -221,6 +231,44 @@ const formatEvent = (ev, currentUserId = null, currentUserRole = null) => {
     })),
     createdAt: ev.createdAt,
   };
+};
+
+// Helper: Aggregate actual PAID event/tournament revenue from transactions_table (converts EUR -> EGP accurately)
+const buildEventRevenueMap = async (events) => {
+  const map = new Map();
+  if (!events || events.length === 0) return map;
+
+  const eventById = new Map(events.map((e) => [Number(e.id), e]));
+  const paidEventTxs = await prisma.transaction.findMany({
+    where: {
+      paymentStatus: { in: ['PAID', 'COMPLETED'] },
+      OR: [
+        { transactionType: 'EVENT' },
+        { eventId: { not: null } },
+        { transactionRef: { startsWith: 'EVENT-' } },
+      ],
+    },
+  });
+
+  for (const tx of paidEventTxs) {
+    let eid = tx.eventId ? Number(tx.eventId) : null;
+    if (!eid && tx.transactionRef) {
+      const m = /^EVENT-(\d+)-/i.exec(tx.transactionRef);
+      if (m) eid = Number(m[1]);
+    }
+    if (!eid || !eventById.has(eid)) continue;
+    const ev = eventById.get(eid);
+    const txCurrency = tx.currency || ev.currency || currencyForCampus(ev.campus);
+    const amt = Number(tx.amount || 0);
+    if (amt <= 0) continue;
+
+    const prev = map.get(eid) || { native: 0, egp: 0 };
+    prev.native += amt;
+    prev.egp += toEGP(amt, txCurrency);
+    map.set(eid, prev);
+  }
+
+  return map;
 };
 
 // GET /api/events (Supports filtering by campus, category, type/kind/isTournament, and status)
@@ -259,7 +307,8 @@ const getAllEvents = async (req, res) => {
       orderBy: { date: 'asc' },
     });
 
-    let data = events.map((ev) => formatEvent(ev, requester.id, requester.role));
+    const paidRevenueMap = await buildEventRevenueMap(events);
+    let data = events.map((ev) => formatEvent(ev, requester.id, requester.role, paidRevenueMap));
 
     if (status && String(status).toUpperCase() !== 'ALL') {
       const statusUpper = String(status).toUpperCase().trim();
@@ -305,7 +354,8 @@ const getEventById = async (req, res) => {
       return res.status(404).json({ message: 'Event not found.' });
     }
 
-    const formatted = formatEvent(ev, requester.id, requester.role);
+    const paidRevenueMap = await buildEventRevenueMap([ev]);
+    const formatted = formatEvent(ev, requester.id, requester.role, paidRevenueMap);
     res.status(200).json({
       message: 'Event fetched successfully',
       data: formatted,
@@ -387,6 +437,7 @@ const createEvent = async (req, res) => {
     const externalPriceNum = isFreeBool ? 0 : Math.max(0, Number(rawExternal || 0));
 
     const normalizedCampus = normalizeCampus(campus);
+    const resolvedCurrency = currencyForCampus(normalizedCampus);
 
     const created = await prisma.campusEvent.create({
       data: {
@@ -395,6 +446,7 @@ const createEvent = async (req, res) => {
         category: resolvedCategory,
         categoryLabel: resolvedCategoryLabel,
         campus: normalizedCampus,
+        currency: resolvedCurrency,
         venue: String(venue || 'Campus Venue').trim(),
         date: cleanStartDate,
         endDate: cleanEndDate,
@@ -482,7 +534,11 @@ const updateEvent = async (req, res) => {
       }
     }
     if (categoryLabel !== undefined) data.categoryLabel = String(categoryLabel).trim();
-    if (campus !== undefined) data.campus = normalizeCampus(campus);
+    if (campus !== undefined) {
+      const nextCampus = normalizeCampus(campus);
+      data.campus = nextCampus;
+      data.currency = currencyForCampus(nextCampus);
+    }
     if (venue !== undefined) data.venue = String(venue).trim();
     if (date !== undefined || startDate !== undefined) {
       data.date = String(date || startDate).slice(0, 10);
@@ -618,71 +674,109 @@ const registerForEvent = async (req, res) => {
     const isGuest = user.role === 'EXTERNAL_GUEST';
     const studentFee = event.studentPrice != null ? Number(event.studentPrice) : Number(event.entryFee || 0);
     const externalFee = event.externalPrice != null ? Number(event.externalPrice) : studentFee;
-    const fee = event.isFree ? 0 : (isGuest ? externalFee : studentFee);
+    const subtotal = event.isFree ? 0 : (isGuest ? externalFee : studentFee);
+    const currency = event.currency || currencyForCampus(event.campus);
 
-    // 3 Clean Payment Methods: WALLET (UNIVERSITY_CREDIT), VISA CARD (CARD), or CASH
-    const rawMethod = String(req.body?.paymentMethod || teamName || '').toUpperCase().trim();
-    const isCashPayment = rawMethod.includes('CASH');
-    const isCardPayment =
-      rawMethod.includes('CARD') ||
-      rawMethod.includes('VISA') ||
-      rawMethod.includes('PAYMOB') ||
-      rawMethod.includes('STRIPE');
+    // Universal One-Time Promo Code Validation across ALL payment methods (enforces appliesTo: EVENT or TOURNAMENT)
+    const isTournamentEvent =
+      String(event.category || '').toUpperCase().includes('TOURNAMENT') ||
+      String(event.categoryLabel || '').toUpperCase().includes('TOURNAMENT');
+    const checkoutType = isTournamentEvent ? 'TOURNAMENT' : 'EVENT';
+    const submittedCode = req.body?.discountCode || req.body?.promoCode || null;
+    const discountInfo = subtotal > 0
+      ? await validateAndResolveDiscount(prisma, { user, rawCode: submittedCode, subtotal, checkoutType })
+      : { applied: false, code: null, discountPercent: 0, discountAmount: 0, finalTotal: 0 };
 
-    let paymentMethod = 'UNIVERSITY_CREDIT';
+    if (discountInfo.error) {
+      return res.status(discountInfo.status || 400).json({ message: discountInfo.error });
+    }
+
+    const fee = discountInfo.finalTotal;
+
+    // 4 Payment Methods: WALLET (UNIVERSITY_CREDIT), VISA CARD (CARD), MOBILE_WALLET, or CASH
+    const rawMethodInput = req.body?.paymentMethod || req.body?.paymentGateway || teamName || '';
+    const paymentMethod = fee === 0
+      ? 'FREE_VISIT'
+      : parsePaymentMethod(rawMethodInput, user.role);
+
     let txStatus = 'PAID';
-    if (isCashPayment) {
-      paymentMethod = 'CASH';
+    let maskedMobilePhone = null;
+
+    if (paymentMethod === 'MOBILE_WALLET' && fee > 0) {
+      const rawMobile =
+        req.body?.mobileWalletPhone ??
+        req.body?.walletPhone ??
+        req.body?.mobileNumber ??
+        req.body?.phone ??
+        req.body?.details?.phone ??
+        req.body?.details?.mobile ??
+        '';
+      const phoneCheck = validateStrictPhone(rawMobile, 'Mobile wallet phone number');
+      if (phoneCheck.error) {
+        return res.status(400).json({ message: phoneCheck.error });
+      }
+      maskedMobilePhone = maskPhone(phoneCheck.phone);
+      txStatus = 'PAID';
+    } else if (paymentMethod === 'CASH') {
       txStatus = 'PENDING';
-    } else if (isCardPayment) {
-      paymentMethod = 'CARD';
-      txStatus = 'PAID';
-    } else {
-      paymentMethod = 'UNIVERSITY_CREDIT';
-      txStatus = 'PAID';
+    } else if (paymentMethod === 'UNIVERSITY_CREDIT' && fee > 0) {
+      if (Number(user.universityCredit) < fee) {
+        return res.status(400).json({
+          message: `Insufficient Wallet Balance for entry fee (${fee.toFixed(2)} ${currency}). Available: ${Number(user.universityCredit).toFixed(2)} ${currency}.`,
+        });
+      }
     }
 
-    if (paymentMethod === 'UNIVERSITY_CREDIT' && fee > 0 && Number(user.universityCredit) < fee) {
-      return res.status(400).json({
-        message: `Insufficient Wallet Balance for entry fee (${fee.toFixed(2)} EGP). Available: ${Number(user.universityCredit).toFixed(2)} EGP.`,
-      });
-    }
+    const maintenanceFundCut = Number((fee * 0.20).toFixed(2));
+    const netFacilityRevenue = Number((fee - maintenanceFundCut).toFixed(2));
 
     // Ignore payment gateway tokens if passed in the teamName parameter
     const cleanTeamName =
-      teamName && !['UNIVERSITY_CREDIT', 'WALLET', 'CARD', 'VISA', 'PAYMOB_CARD', 'PAYMOB', 'STRIPE', 'INSTAPAY', 'CASH'].includes(String(teamName).toUpperCase())
+      teamName && !['UNIVERSITY_CREDIT', 'WALLET', 'CARD', 'VISA', 'PAYMOB_CARD', 'PAYMOB', 'STRIPE', 'MOBILE_WALLET', 'MOBILE', 'INSTAPAY', 'CASH', 'FREE_VISIT'].includes(String(teamName).toUpperCase())
         ? String(teamName).trim()
         : null;
 
     const result = await prisma.$transaction(async (tx) => {
-      let updatedUser = user;
-      if (paymentMethod === 'UNIVERSITY_CREDIT' && fee > 0) {
-        updatedUser = await tx.user.update({
-          where: { id: userId },
-          data: {
-            universityCredit: { decrement: fee },
-            bonusPoints: { increment: 25 },
-          },
-        });
-      } else {
-        updatedUser = await tx.user.update({
-          where: { id: userId },
-          data: { bonusPoints: { increment: 25 } },
-        });
-      }
+      const clearUserCode =
+        discountInfo.applied &&
+        user.discountCode &&
+        String(user.discountCode).trim().toUpperCase() === discountInfo.code;
 
-      if (fee > 0) {
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(paymentMethod === 'UNIVERSITY_CREDIT' && fee > 0
+            ? { universityCredit: { decrement: fee } }
+            : {}),
+          ...(clearUserCode ? { discountCode: null } : {}),
+          bonusPoints: { increment: 25 },
+        },
+      });
+
+      await markDiscountUsed(tx, { userId, discountInfo });
+
+      if (fee > 0 || discountInfo.applied) {
         await tx.transaction.create({
           data: {
             userId,
             bookingId: null,
+            eventId,
+            campus: event.campus,
+            currency,
+            transactionType: 'EVENT',
             amount: fee,
-            maintenanceFundCut: 0,
-            netFacilityRevenue: fee,
+            discountCode: discountInfo.applied ? discountInfo.code : null,
+            discountAmount: discountInfo.discountAmount || 0,
+            maintenanceFundCut,
+            netFacilityRevenue,
             paymentMethod,
+            paymentMethodType: paymentMethod,
+            mobileWalletPhone: maskedMobilePhone,
             paymentStatus: txStatus,
             transactionRef: `EVENT-${eventId}-${paymentMethod}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-            description: `Event Registration (${paymentMethod}): ${event.title}`,
+            description: maskedMobilePhone
+              ? `Event Registration (Mobile Wallet ${maskedMobilePhone}): ${event.title}`
+              : `Event Registration (${paymentMethod}): ${event.title}`,
           },
         });
       }
@@ -707,11 +801,19 @@ const registerForEvent = async (req, res) => {
     res.status(201).json({
       message: `Registered for ${event.title}! +25 reward points earned.`,
       amountCharged: fee,
+      currency,
+      discountApplied: discountInfo.applied ? {
+        code: discountInfo.code,
+        discountPercent: discountInfo.discountPercent,
+        discountAmount: discountInfo.discountAmount,
+      } : null,
       registration: result.registration,
       user: {
         id: result.updatedUser.id,
         universityCredit: Number(result.updatedUser.universityCredit),
         bonusPoints: result.updatedUser.bonusPoints,
+        discountCode: result.updatedUser.discountCode,
+        currency: currencyForCampus(result.updatedUser.campus),
       },
     });
   } catch (error) {
@@ -735,17 +837,46 @@ const unregisterFromEvent = async (req, res) => {
     }
 
     const user = await prisma.user.findUnique({ where: { id: userId } });
-    const studentFee = existing.event.studentPrice != null
-      ? Number(existing.event.studentPrice)
-      : Number(existing.event.entryFee || 0);
-    const fee = existing.event.isFree ? 0 : studentFee;
-    const refund = user && user.role !== 'EXTERNAL_GUEST' ? fee : 0;
+    const currency = existing.event.currency || currencyForCampus(existing.event.campus);
+
+    // Find actual transaction paid by this user for this event to refund accurately (handles discounts, external prices, Mobile Wallet, Card, Wallet, Cash)
+    const eventTx = await prisma.transaction.findFirst({
+      where: {
+        userId,
+        OR: [
+          { eventId },
+          { transactionRef: { startsWith: `EVENT-${eventId}-` } },
+        ],
+        paymentStatus: { in: ['PAID', 'COMPLETED', 'PENDING'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const isCash = eventTx ? String(eventTx.paymentMethod || '').toUpperCase().includes('CASH') : false;
+    const isPaidNonCash = eventTx && !isCash && ['PAID', 'COMPLETED'].includes(eventTx.paymentStatus);
+    const fallbackFee = existing.event.isFree
+      ? 0
+      : Number((user?.role === 'EXTERNAL_GUEST' ? existing.event.externalPrice : existing.event.studentPrice) ?? existing.event.entryFee ?? 0);
+    const refund = isPaidNonCash ? Number(eventTx.amount || 0) : (!eventTx && !isCash ? fallbackFee : 0);
 
     const updatedUser = await prisma.$transaction(async (tx) => {
       await tx.eventRegistration.update({
         where: { id: existing.id },
         data: { status: 'CANCELLED' },
       });
+
+      if (eventTx) {
+        await tx.transaction.update({
+          where: { id: eventTx.id },
+          data: {
+            amount: 0,
+            maintenanceFundCut: 0,
+            netFacilityRevenue: 0,
+            paymentStatus: isCash ? 'CANCELLED' : 'REFUNDED',
+          },
+        });
+      }
+
       if (refund > 0) {
         return tx.user.update({
           where: { id: userId },
@@ -757,9 +888,14 @@ const unregisterFromEvent = async (req, res) => {
 
     res.status(200).json({
       message: refund > 0
-        ? `Cancelled registration for ${existing.event.title}. ${refund.toFixed(2)} EGP refunded.`
+        ? `Cancelled registration for ${existing.event.title}. ${refund.toFixed(2)} ${currency} refunded.`
         : `Cancelled registration for ${existing.event.title}.`,
-      user: updatedUser ? { universityCredit: Number(updatedUser.universityCredit) } : null,
+      currency,
+      refundAmount: refund,
+      user: updatedUser ? {
+        universityCredit: Number(updatedUser.universityCredit),
+        currency: currencyForCampus(updatedUser.campus),
+      } : null,
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to cancel registration', error: error.message });

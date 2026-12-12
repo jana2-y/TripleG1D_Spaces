@@ -18,11 +18,28 @@ export async function deleteFacility(facilityId) {
     return await window.TripleG1D_API.deleteFacility(facilityId);
 }
 
-// Fee shown on the booking page BEFORE reserving. The backend recalculates the real
-// price (including penalties and discounts) when you hold the slot.
-export function priceFor(facility, role, startTime) {
-    const base =
-        role === 'EXTERNAL_GUEST' ? facility.guestPrice : role === 'STAFF' ? facility.staffPrice : facility.studentPrice;
-    const peak = startTime && parseInt(startTime, 10) >= 17 ? facility.peakSurcharge : 0;
-    return base + peak;
+// Fee shown on the booking page BEFORE reserving. Matches the backend's 1-slot vs explicit 2-slot rule.
+export function priceFor(facility, role, _startTime, slotCount = 1) {
+    if (!facility) return 0;
+    if (facility.isFree || String(facility.category || '').toLowerCase() === 'print') return 0;
+
+    const isExternal = role === 'EXTERNAL_GUEST';
+    const isStaff = role === 'STAFF';
+
+    const oneSlot = isExternal
+        ? Number(facility.guestPrice ?? facility.externalPrice ?? 0)
+        : isStaff && Number(facility.staffPrice ?? 0) > 0
+            ? Number(facility.staffPrice)
+            : Number(facility.studentPrice ?? facility.staffPrice ?? 0);
+
+    if (Number(slotCount) >= 2) {
+        const twoSlot = isExternal
+            ? Number(facility.twoSlotGuestPrice ?? facility.twoSlotExternalPrice ?? 0)
+            : isStaff && Number(facility.twoSlotStaffPrice ?? 0) > 0
+                ? Number(facility.twoSlotStaffPrice)
+                : Number(facility.twoSlotStudentPrice ?? facility.twoSlotStaffPrice ?? 0);
+        return twoSlot > 0 ? twoSlot : oneSlot * Number(slotCount);
+    }
+
+    return oneSlot;
 }

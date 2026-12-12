@@ -161,14 +161,25 @@ export default function Events() {
         else handleRegister(ev);
     };
 
-    // payment popup -> register with the chosen method (Wallet, Visa Card, or Cash)
-    const handlePay = async ({ method, paymentMethod: mappedMethod, discountCode }) => {
+    // payment popup -> register with the chosen method (Wallet, Visa Card, Mobile Wallet, or Cash)
+    const handlePay = async ({ method, paymentMethod: mappedMethod, mobileWalletPhone, details, discountCode }) => {
         const paymentMethod =
             mappedMethod ||
-            (method === 'cash' ? 'CASH' : method === 'card' ? 'CARD' : 'UNIVERSITY_CREDIT');
+            (method === 'cash'
+                ? 'CASH'
+                : method === 'card'
+                    ? 'CARD'
+                    : method === 'mobile_wallet'
+                        ? 'MOBILE_WALLET'
+                        : 'UNIVERSITY_CREDIT');
+        const phone = mobileWalletPhone || details?.mobileWalletPhone || details?.phone || null;
         let res;
         try {
-            res = await registerForEvent(payingEvent.id, paymentMethod, discountCode);
+            if (window.TripleG1D_API?.registerEvent) {
+                res = await window.TripleG1D_API.registerEvent(payingEvent.id, paymentMethod, discountCode, { mobileWalletPhone: phone });
+            } else {
+                res = await registerForEvent(payingEvent.id, paymentMethod, discountCode);
+            }
         } catch (err) {
             notify({ kind: 'danger', title: 'Payment declined', text: `Your payment for ${payingEvent.title} was declined. ${err.message ?? ''}`.trim() });
             throw err;
@@ -415,6 +426,7 @@ export default function Events() {
                 walletBalance={Number(user?.universityCredit ?? 0)}
                 defaultMethod={user?.role === 'EXTERNAL_GUEST' ? 'card' : 'wallet'}
                 discountCode={user?.discountCode ?? ''}
+                checkoutType={payingEvent ? typeOf(payingEvent) : 'EVENT'}
                 onClose={() => setPayingEvent(null)}
                 onPay={handlePay}
             />

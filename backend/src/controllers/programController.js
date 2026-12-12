@@ -1,4 +1,13 @@
 const prisma = require('../config/db');
+const {
+  currencyForCampus,
+  toEGP,
+  validateStrictPhone,
+  maskPhone,
+  parsePaymentMethod,
+  validateAndResolveDiscount,
+  markDiscountUsed,
+} = require('../utils/campusHelpers');
 
 // Helper: Generate crisp SVG Data URL banners for default seeded programs
 const svgBanner = (bg1, bg2, label, subtitle) => {
@@ -114,6 +123,7 @@ const DEFAULT_PROGRAMS = [
     startTime: '17:00',
     endTime: '18:30',
     university: 'BERLIN',
+    currency: 'EUR',
     where: 'TABLE_TENNIS',
     whereLabel: 'Table tennis area',
     floor: '',
@@ -191,6 +201,8 @@ const formatProgram = (p, currentUserId = null, currentUserRole = null) => {
 
   const isExternalGuest = String(currentUserRole || '').toUpperCase() === 'EXTERNAL_GUEST';
   const effectivePrice = isExternalGuest ? externalCostVal : studentCostVal;
+  const normalizedUni = normalizeUniversity(p.university);
+  const currency = p.currency || currencyForCampus(normalizedUni);
 
   return {
     id: p.id,
@@ -212,7 +224,9 @@ const formatProgram = (p, currentUserId = null, currentUserRole = null) => {
     days,
     startTime: p.startTime,
     endTime: p.endTime,
-    university: normalizeUniversity(p.university),
+    university: normalizedUni,
+    campus: normalizedUni,
+    currency,
     where: p.where,
     whereLabel: p.whereLabel,
     floor: p.floor || '',
@@ -617,6 +631,7 @@ const createProgram = async (req, res) => {
     }
 
     const normalizedUni = normalizeUniversity(university);
+    const resolvedCurrency = currencyForCampus(normalizedUni);
     const resolvedCategory = String(category || (normalizedUni === 'ULM' ? 'WORKSHOP' : 'OTHER')).trim();
     const resolvedCategoryLabel = categoryLabel
       ? String(categoryLabel).trim()
@@ -642,6 +657,7 @@ const createProgram = async (req, res) => {
         startTime: String(startTime),
         endTime: String(endTime),
         university: normalizedUni,
+        currency: resolvedCurrency,
         where: resolvedWhere,
         whereLabel: resolvedWhereLabel,
         floor: floor ? String(floor).trim() : '',
@@ -724,65 +740,99 @@ const enrollInProgram = async (req, res) => {
       ? Number(program.externalCost)
       : (program.externalPrice != null ? Number(program.externalPrice) : studentCostVal);
 
-    const chargeAmount = isGuest ? externalCostVal : studentCostVal;
+    const subtotal = isGuest ? externalCostVal : studentCostVal;
+    const normalizedUni = normalizeUniversity(program.university);
+    const currency = program.currency || currencyForCampus(normalizedUni);
 
-    // 3 Clean Payment Methods: WALLET (UNIVERSITY_CREDIT), VISA CARD (CARD), or CASH
-    const rawMethod = String(req.body?.paymentMethod || '').toUpperCase().trim();
-    const isCashPayment = rawMethod.includes('CASH');
-    const isCardPayment =
-      rawMethod.includes('CARD') ||
-      rawMethod.includes('VISA') ||
-      rawMethod.includes('PAYMOB') ||
-      rawMethod.includes('STRIPE');
+    // Universal One-Time Promo Code Validation across ALL payment methods (enforces appliesTo: PROGRAM)
+    const submittedCode = req.body?.discountCode || req.body?.promoCode || null;
+    const discountInfo = subtotal > 0
+      ? await validateAndResolveDiscount(prisma, { user, rawCode: submittedCode, subtotal, checkoutType: 'PROGRAM' })
+      : { applied: false, code: null, discountPercent: 0, discountAmount: 0, finalTotal: 0 };
 
-    let paymentMethod = 'UNIVERSITY_CREDIT';
+    if (discountInfo.error) {
+      return res.status(discountInfo.status || 400).json({ message: discountInfo.error });
+    }
+
+    const chargeAmount = discountInfo.finalTotal;
+
+    // 4 Payment Methods: WALLET (UNIVERSITY_CREDIT), VISA CARD (CARD), MOBILE_WALLET, or CASH
+    const paymentMethod = chargeAmount === 0
+      ? 'FREE_VISIT'
+      : parsePaymentMethod(req.body?.paymentMethod || req.body?.paymentGateway, user.role);
+
     let txStatus = 'PAID';
-    if (isCashPayment) {
-      paymentMethod = 'CASH';
+    let maskedMobilePhone = null;
+
+    if (paymentMethod === 'MOBILE_WALLET' && chargeAmount > 0) {
+      const rawMobile =
+        req.body?.mobileWalletPhone ??
+        req.body?.walletPhone ??
+        req.body?.mobileNumber ??
+        req.body?.phone ??
+        req.body?.details?.phone ??
+        req.body?.details?.mobile ??
+        '';
+      const phoneCheck = validateStrictPhone(rawMobile, 'Mobile wallet phone number');
+      if (phoneCheck.error) {
+        return res.status(400).json({ message: phoneCheck.error });
+      }
+      maskedMobilePhone = maskPhone(phoneCheck.phone);
+      txStatus = 'PAID';
+    } else if (paymentMethod === 'CASH') {
       txStatus = 'PENDING';
-    } else if (isCardPayment) {
-      paymentMethod = 'CARD';
-      txStatus = 'PAID';
-    } else {
-      paymentMethod = 'UNIVERSITY_CREDIT';
-      txStatus = 'PAID';
-    }
-
-    if (paymentMethod === 'UNIVERSITY_CREDIT' && chargeAmount > 0 && Number(user.universityCredit) < chargeAmount) {
-      return res.status(400).json({
-        message: `Insufficient Wallet Balance. Required: ${chargeAmount.toFixed(2)} EGP, Available: ${Number(user.universityCredit).toFixed(2)} EGP.`,
-      });
-    }
-
-    const result = await prisma.$transaction(async (tx) => {
-      let updatedUser = user;
-      if (paymentMethod === 'UNIVERSITY_CREDIT' && chargeAmount > 0) {
-        updatedUser = await tx.user.update({
-          where: { id: userId },
-          data: {
-            universityCredit: { decrement: chargeAmount },
-            bonusPoints: { increment: 50 },
-          },
-        });
-      } else {
-        updatedUser = await tx.user.update({
-          where: { id: userId },
-          data: { bonusPoints: { increment: 50 } },
+    } else if (paymentMethod === 'UNIVERSITY_CREDIT' && chargeAmount > 0) {
+      if (Number(user.universityCredit) < chargeAmount) {
+        return res.status(400).json({
+          message: `Insufficient Wallet Balance. Required: ${chargeAmount.toFixed(2)} ${currency}, Available: ${Number(user.universityCredit).toFixed(2)} ${currency}.`,
         });
       }
+    }
 
-      if (chargeAmount > 0) {
+    const maintenanceFundCut = Number((chargeAmount * 0.20).toFixed(2));
+    const netFacilityRevenue = Number((chargeAmount - maintenanceFundCut).toFixed(2));
+
+    const result = await prisma.$transaction(async (tx) => {
+      const clearUserCode =
+        discountInfo.applied &&
+        user.discountCode &&
+        String(user.discountCode).trim().toUpperCase() === discountInfo.code;
+
+      const updatedUser = await tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(paymentMethod === 'UNIVERSITY_CREDIT' && chargeAmount > 0
+            ? { universityCredit: { decrement: chargeAmount } }
+            : {}),
+          ...(clearUserCode ? { discountCode: null } : {}),
+          bonusPoints: { increment: 50 },
+        },
+      });
+
+      await markDiscountUsed(tx, { userId, discountInfo });
+
+      if (chargeAmount > 0 || discountInfo.applied) {
         await tx.transaction.create({
           data: {
             userId,
             bookingId: null,
+            programId,
+            campus: normalizedUni,
+            currency,
+            transactionType: 'PROGRAM',
             amount: chargeAmount,
-            maintenanceFundCut: 0,
-            netFacilityRevenue: chargeAmount,
+            discountCode: discountInfo.applied ? discountInfo.code : null,
+            discountAmount: discountInfo.discountAmount || 0,
+            maintenanceFundCut,
+            netFacilityRevenue,
             paymentMethod,
+            paymentMethodType: paymentMethod,
+            mobileWalletPhone: maskedMobilePhone,
             paymentStatus: txStatus,
             transactionRef: `PROG-${programId}-${paymentMethod}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-            description: `Program Enrollment (${paymentMethod}): ${program.title}`,
+            description: maskedMobilePhone
+              ? `Program Enrollment (Mobile Wallet ${maskedMobilePhone}): ${program.title}`
+              : `Program Enrollment (${paymentMethod}): ${program.title}`,
           },
         });
       }
@@ -808,11 +858,19 @@ const enrollInProgram = async (req, res) => {
     res.status(201).json({
       message: `Enrolled in ${program.title}! +50 reward points earned.`,
       amountCharged: chargeAmount,
+      currency,
+      discountApplied: discountInfo.applied ? {
+        code: discountInfo.code,
+        discountPercent: discountInfo.discountPercent,
+        discountAmount: discountInfo.discountAmount,
+      } : null,
       enrollment: result.enrollment,
       user: {
         id: result.updatedUser.id,
         universityCredit: Number(result.updatedUser.universityCredit),
         bonusPoints: result.updatedUser.bonusPoints,
+        discountCode: result.updatedUser.discountCode,
+        currency: currencyForCampus(result.updatedUser.campus),
       },
     });
   } catch (error) {
@@ -835,6 +893,7 @@ const unenrollFromProgram = async (req, res) => {
       return res.status(404).json({ message: 'Active enrollment not found.' });
     }
 
+    const currency = existing.program?.currency || currencyForCampus(existing.program?.university);
     const isCash = String(existing.paymentMethod || '').toUpperCase().includes('CASH');
     const refundAmount = !isCash ? Number(existing.amountPaid || 0) : 0;
 
@@ -842,6 +901,24 @@ const unenrollFromProgram = async (req, res) => {
       await tx.programEnrollment.update({
         where: { id: existing.id },
         data: { status: 'CANCELLED' },
+      });
+
+      // Mark program transaction(s) for this user/program as REFUNDED/CANCELLED so analytics remain accurate
+      await tx.transaction.updateMany({
+        where: {
+          userId,
+          OR: [
+            { programId },
+            { transactionRef: { startsWith: `PROG-${programId}-` } },
+          ],
+          paymentStatus: { in: ['PAID', 'COMPLETED', 'PENDING'] },
+        },
+        data: {
+          amount: 0,
+          maintenanceFundCut: 0,
+          netFacilityRevenue: 0,
+          paymentStatus: isCash ? 'CANCELLED' : 'REFUNDED',
+        },
       });
 
       if (refundAmount > 0) {
@@ -855,9 +932,14 @@ const unenrollFromProgram = async (req, res) => {
 
     res.status(200).json({
       message: refundAmount > 0
-        ? `Unenrolled from ${existing.program.title}. ${refundAmount.toFixed(2)} EGP refunded to your University Credit.`
+        ? `Unenrolled from ${existing.program.title}. ${refundAmount.toFixed(2)} ${currency} refunded to your wallet.`
         : `Unenrolled from ${existing.program.title}.`,
-      user: updatedUser ? { universityCredit: Number(updatedUser.universityCredit) } : null,
+      currency,
+      refundAmount,
+      user: updatedUser ? {
+        universityCredit: Number(updatedUser.universityCredit),
+        currency: currencyForCampus(updatedUser.campus),
+      } : null,
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to unenroll', error: error.message });

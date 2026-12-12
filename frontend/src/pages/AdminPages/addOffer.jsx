@@ -8,7 +8,7 @@ import { Field, TextInput, SelectInput } from '../../components/AuthLayout';
 import { DatePicker } from '../../components/CoachDateTimePickers';
 import { useAsync } from '../../hooks/useAsync';
 import { getCurrentUser } from '../../api/users';
-import { getOffers, createOffer } from '../../api/offers';
+import { getOffers, createOffer, APPLIES_TO_OPTIONS, appliesToLabel } from '../../api/offers';
 import { deleteRewardItem } from '../../api/rewards';
 import '../../styles/account.css';
 import '../../styles/coach.css';
@@ -26,7 +26,7 @@ export default function AddOffer() {
     const { data: offers, reload: reloadOffers } = useAsync(getOffers, []);
 
     const [form, setForm] = useState({
-        title: '', code: '', discountPercent: '', pointsCost: '', audience: 'INTERNAL', expiresAt: '',
+        title: '', code: '', discountPercent: '', pointsCost: '', audience: 'INTERNAL', appliesTo: 'ALL', expiresAt: '',
     });
     const [busy, setBusy] = useState(false);
     const [deletingId, setDeletingId] = useState(null);
@@ -68,12 +68,13 @@ export default function AddOffer() {
                 discountPercent: percent,
                 pointsCost: points,
                 audience: form.audience,
+                appliesTo: form.appliesTo,
                 expiresAt: form.expiresAt,
             });
             setFormError(null);
             notify({ kind: 'info', title: 'Offer added', text: `${form.title.trim()} was added.`, to: '/admin/offers/new' });
             setNotice(`Offer "${form.title.trim()}" was published.`);
-            setForm({ title: '', code: '', discountPercent: '', pointsCost: '', audience: 'INTERNAL', expiresAt: '' });
+            setForm({ title: '', code: '', discountPercent: '', pointsCost: '', audience: 'INTERNAL', appliesTo: 'ALL', expiresAt: '' });
             reloadOffers();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
@@ -158,6 +159,13 @@ export default function AddOffer() {
                                         <Field label="Expires on" htmlFor="o-exp">
                                             <DatePicker id="o-exp" min={today} value={form.expiresAt} onChange={set('expiresAt')} />
                                         </Field>
+                                        <div className="coach-span">
+                                            <Field label="Applies to" htmlFor="o-applies">
+                                                <SelectInput id="o-applies" value={form.appliesTo} onChange={set('appliesTo')}>
+                                                    {APPLIES_TO_OPTIONS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+                                                </SelectInput>
+                                            </Field>
+                                        </div>
                                     </div>
                                     <p className="adm-note">
                                         <Info size={15} strokeWidth={1.8} />
@@ -182,7 +190,8 @@ export default function AddOffer() {
                                                 <div className="acct-row__body">
                                                     <strong>
                                                         {o.title}{' '}
-                                                        <span className="acct-chip" style={{ fontSize: '.68rem', padding: '.1rem .5rem' }}>{o.audience || 'ALL'}</span>
+                                                        <span className="acct-chip" style={{ fontSize: '.68rem', padding: '.1rem .5rem' }}>{o.audience || 'ALL'}</span>{' '}
+                                                        <span className="acct-chip" style={{ fontSize: '.68rem', padding: '.1rem .5rem' }}>{appliesToLabel(o.appliesTo)}</span>
                                                     </strong>
                                                     {o.expiresAt && <small>Expires: {o.expiresAt}</small>}
                                                     <small>{o.pointsCost} points{o.code ? ` · Code: ${o.code}` : ''}</small>

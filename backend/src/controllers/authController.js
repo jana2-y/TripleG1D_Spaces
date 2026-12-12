@@ -1,6 +1,11 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../config/db');
+const {
+  normalizeCampus,
+  currencyForCampus,
+  validateStrictPhone,
+} = require('../utils/campusHelpers');
 
 // Validation Helpers
 const validateFullName = (name) => {
@@ -15,20 +20,8 @@ const validateFullName = (name) => {
   return null;
 };
 
-const validateAndNormalizePhone = (phoneInput) => {
-  const raw = String(phoneInput ?? '').trim();
-  if (!raw) {
-    return { error: 'Phone number is required.' };
-  }
-  const stripped = raw.replace(/\s+/g, '');
-  if (!/^\d+$/.test(stripped)) {
-    return { error: 'Phone number must contain digits only (no letters or special characters).' };
-  }
-  if (stripped.length < 10 || stripped.length > 15) {
-    return { error: 'Phone number must contain between 10 and 15 digits.' };
-  }
-  return { phone: stripped };
-};
+// Strictly 11 numeric digits starting with 0 (e.g. 01012345678)
+const validateAndNormalizePhone = (phoneInput) => validateStrictPhone(phoneInput, 'Phone number');
 
 const validatePasswordStrength = (pwd) => {
   const str = String(pwd ?? '');
@@ -45,6 +38,30 @@ const validatePasswordStrength = (pwd) => {
     return 'Password must contain at least one symbol (e.g. !@#$%^&*).';
   }
   return null;
+};
+
+const serializeUser = (u, enrolledPrograms = 0) => {
+  const currency = u.currency || currencyForCampus(u.campus);
+  return {
+    id: u.id,
+    fullName: u.fullName,
+    email: u.email,
+    role: u.role,
+    campus: u.campus,
+    currency,
+    universityId: u.universityId,
+    faculty: u.faculty,
+    phone: u.phone,
+    nationalId: u.nationalId,
+    universityCredit: Number(u.universityCredit ?? 0),
+    penaltyFee: Number(u.penaltyFee ?? 0),
+    cancellationCount: u.cancellationCount || 0,
+    bannedUntil: u.bannedUntil,
+    discountCode: u.discountCode,
+    preferredLang: u.preferredLang,
+    bonusPoints: u.bonusPoints || 0,
+    enrolledPrograms,
+  };
 };
 
 // POST /api/auth/register
@@ -72,7 +89,7 @@ const register = async (req, res) => {
       return res.status(400).json({ message: nameError });
     }
 
-    // 2. Validate Phone Number (digits only, realistic length 10-15 digits)
+    // 2. Validate Phone Number (strictly 11 digits starting with 0)
     const phoneValidation = validateAndNormalizePhone(phone);
     if (phoneValidation.error) {
       return res.status(400).json({ message: phoneValidation.error });
@@ -122,28 +139,28 @@ const register = async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(String(password), 10);
-    const validCampuses = ['GIU', 'GUC', 'BERLIN', 'ULM'];
-    const normalizedCampus = validCampuses.includes(String(campus || 'GIU').toUpperCase())
-      ? String(campus).toUpperCase()
-      : 'GIU';
+    const finalCampus = role === 'EXTERNAL_GUEST' ? 'GIU' : normalizeCampus(campus);
+    const resolvedCurrency = currencyForCampus(finalCampus);
 
+    // Zero starting wallet balance (0.00) for EVERY newly registered user (signup bonus removed)
     const newUser = await prisma.user.create({
       data: {
         fullName: String(fullName).trim(),
         email: cleanEmail,
         passwordHash,
         role,
-        campus: role === 'EXTERNAL_GUEST' ? 'GIU' : normalizedCampus,
+        campus: finalCampus,
+        currency: resolvedCurrency,
         universityId: cleanUniId,
         faculty: faculty ? String(faculty).trim() : null,
         phone: cleanPhone,
         nationalId: nationalId ? String(nationalId).trim() : null,
-        universityCredit: role === 'EXTERNAL_GUEST' ? 0.00 : 1000.00,
+        universityCredit: 0.00,
       },
     });
 
     const token = jwt.sign(
-      { id: newUser.id, role: newUser.role, campus: newUser.campus },
+      { id: newUser.id, role: newUser.role, campus: newUser.campus, currency: resolvedCurrency },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
@@ -151,20 +168,7 @@ const register = async (req, res) => {
     res.status(201).json({
       message: 'Account created successfully! Please sign in.',
       token,
-      user: {
-        id: newUser.id,
-        fullName: newUser.fullName,
-        email: newUser.email,
-        role: newUser.role,
-        campus: newUser.campus,
-        universityId: newUser.universityId,
-        faculty: newUser.faculty,
-        phone: newUser.phone,
-        nationalId: newUser.nationalId,
-        universityCredit: newUser.universityCredit,
-        bonusPoints: newUser.bonusPoints || 0,
-        enrolledPrograms: 0,
-      },
+      user: serializeUser(newUser, 0),
     });
   } catch (error) {
     res.status(500).json({ message: 'Registration failed', error: error.message });
@@ -186,15 +190,23 @@ const login = async (req, res) => {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
+    const expectedCurrency = currencyForCampus(user.campus);
+    const updates = {};
     if (user.bannedUntil && new Date(user.bannedUntil) <= new Date()) {
+      updates.bannedUntil = null;
+    }
+    if (user.currency !== expectedCurrency) {
+      updates.currency = expectedCurrency;
+    }
+    if (Object.keys(updates).length > 0) {
       user = await prisma.user.update({
         where: { id: user.id },
-        data: { bannedUntil: null },
+        data: updates,
       });
     }
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, campus: user.campus },
+      { id: user.id, role: user.role, campus: user.campus, currency: expectedCurrency },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
@@ -206,42 +218,32 @@ const login = async (req, res) => {
     res.status(200).json({
       message: 'Login successful',
       token,
-      user: {
-        id: user.id,
-        fullName: user.fullName,
-        email: user.email,
-        role: user.role,
-        campus: user.campus,
-        universityId: user.universityId,
-        faculty: user.faculty,
-        phone: user.phone,
-        nationalId: user.nationalId,
-        universityCredit: user.universityCredit,
-        penaltyFee: user.penaltyFee,
-        cancellationCount: user.cancellationCount || 0,
-        bannedUntil: user.bannedUntil,
-        discountCode: user.discountCode,
-        preferredLang: user.preferredLang,
-        bonusPoints: user.bonusPoints || 0,
-        enrolledPrograms,
-      },
+      user: serializeUser(user, enrolledPrograms),
     });
   } catch (error) {
     res.status(500).json({ message: 'Login failed', error: error.message });
   }
 };
 
-// GET /api/auth/me -> fresh account data (wallet balance, penalty, ban, discount code, enrolled programs)
+// GET /api/auth/me -> fresh account data (wallet balance, currency, penalty, ban, discount code, enrolled programs)
 const me = async (req, res) => {
   try {
     if (!req.user?.id) return res.status(401).json({ message: 'Unauthorized' });
     let u = await prisma.user.findUnique({ where: { id: Number(req.user.id) } });
     if (!u) return res.status(404).json({ message: 'User not found' });
 
+    const expectedCurrency = currencyForCampus(u.campus);
+    const updates = {};
     if (u.bannedUntil && new Date(u.bannedUntil) <= new Date()) {
+      updates.bannedUntil = null;
+    }
+    if (u.currency !== expectedCurrency) {
+      updates.currency = expectedCurrency;
+    }
+    if (Object.keys(updates).length > 0) {
       u = await prisma.user.update({
         where: { id: u.id },
-        data: { bannedUntil: null },
+        data: updates,
       });
     }
 
@@ -250,25 +252,7 @@ const me = async (req, res) => {
     }).catch(() => 0);
 
     res.status(200).json({
-      user: {
-        id: u.id,
-        fullName: u.fullName,
-        email: u.email,
-        role: u.role,
-        campus: u.campus,
-        universityId: u.universityId,
-        faculty: u.faculty,
-        phone: u.phone,
-        nationalId: u.nationalId,
-        universityCredit: u.universityCredit,
-        penaltyFee: u.penaltyFee,
-        cancellationCount: u.cancellationCount || 0,
-        bannedUntil: u.bannedUntil,
-        discountCode: u.discountCode,
-        preferredLang: u.preferredLang,
-        bonusPoints: u.bonusPoints || 0,
-        enrolledPrograms,
-      },
+      user: serializeUser(u, enrolledPrograms),
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load account', error: error.message });
@@ -347,7 +331,9 @@ const updateProfile = async (req, res) => {
 
     if (faculty !== undefined) updateData.faculty = faculty ? String(faculty).trim() : null;
     if (campus !== undefined && ['GIU', 'GUC', 'BERLIN', 'ULM'].includes(String(campus).toUpperCase())) {
-      updateData.campus = String(campus).toUpperCase();
+      const nextCampus = normalizeCampus(campus);
+      updateData.campus = nextCampus;
+      updateData.currency = currencyForCampus(nextCampus);
     }
     if (universityId !== undefined && universityId !== existing.universityId) {
       const nextUniId = universityId ? String(universityId).trim() : null;
@@ -391,32 +377,14 @@ const updateProfile = async (req, res) => {
 
     res.status(200).json({
       message: 'Profile and settings updated successfully.',
-      user: {
-        id: updated.id,
-        fullName: updated.fullName,
-        email: updated.email,
-        role: updated.role,
-        campus: updated.campus,
-        universityId: updated.universityId,
-        faculty: updated.faculty,
-        phone: updated.phone,
-        nationalId: updated.nationalId,
-        universityCredit: updated.universityCredit,
-        penaltyFee: updated.penaltyFee,
-        cancellationCount: updated.cancellationCount || 0,
-        bannedUntil: updated.bannedUntil,
-        discountCode: updated.discountCode,
-        preferredLang: updated.preferredLang,
-        bonusPoints: updated.bonusPoints || 0,
-        enrolledPrograms,
-      },
+      user: serializeUser(updated, enrolledPrograms),
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to update profile', error: error.message });
   }
 };
 
-// POST /api/wallet/topup (Add money to user's Wallet / universityCredit via Visa Card)
+// POST /api/wallet/topup (Add money to user's Wallet / universityCredit via Visa Card — respects EUR/EGP!)
 const topUpWallet = async (req, res) => {
   try {
     const userId = Number(req.user?.id || req.body?.userId);
@@ -428,6 +396,8 @@ const topUpWallet = async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: 'User account not found.' });
     }
+
+    const currency = user.currency || currencyForCampus(user.campus);
 
     const {
       amount,
@@ -442,7 +412,7 @@ const topUpWallet = async (req, res) => {
     const numAmount = Number(amount);
     if (!Number.isFinite(numAmount) || numAmount < 10 || numAmount > 50000) {
       return res.status(400).json({
-        message: 'Top-up amount must be a positive number between 10 and 50,000 EGP.',
+        message: `Top-up amount must be a positive number between 10 and 50,000 ${currency}.`,
       });
     }
 
@@ -492,10 +462,14 @@ const topUpWallet = async (req, res) => {
         data: {
           userId,
           bookingId: null,
+          campus: user.campus,
+          currency,
+          transactionType: 'TOPUP',
           amount: roundedAmount,
           maintenanceFundCut: 0,
           netFacilityRevenue: 0,
           paymentMethod: 'VISA',
+          paymentMethodType: 'VISA',
           paymentStatus: 'PAID',
           transactionRef: `TOPUP-VISA-${last4}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
           description: `Visa Top-Up •••• ${last4}`,
@@ -506,7 +480,8 @@ const topUpWallet = async (req, res) => {
     });
 
     res.status(200).json({
-      message: `Added EGP ${roundedAmount.toFixed(2)} to your wallet via Visa •••• ${last4}.`,
+      message: `Added ${currency} ${roundedAmount.toFixed(2)} to your wallet via Visa •••• ${last4}.`,
+      currency,
       amountAdded: roundedAmount,
       universityCredit: Number(updatedUser.universityCredit),
       user: {
@@ -515,16 +490,19 @@ const topUpWallet = async (req, res) => {
         email: updatedUser.email,
         role: updatedUser.role,
         campus: updatedUser.campus,
+        currency,
         universityCredit: Number(updatedUser.universityCredit),
         penaltyFee: Number(updatedUser.penaltyFee),
         bonusPoints: updatedUser.bonusPoints || 0,
       },
       transaction: {
-        id: txRecord.id,
+        id: `topup-${txRecord.id}`,
+        rawId: txRecord.id,
         title: `Visa Top-Up •••• ${last4}`,
         description: txRecord.description,
         amount: Number(txRecord.amount),
         price: Number(txRecord.amount),
+        currency,
         paymentMethod: `Visa •••• ${last4}`,
         paymentStatus: txRecord.paymentStatus,
         transactionRef: txRecord.transactionRef,
@@ -538,7 +516,7 @@ const topUpWallet = async (req, res) => {
   }
 };
 
-// GET /api/wallet/transactions (Fetch user's wallet top-up history)
+// GET /api/wallet/transactions (Fetch ONLY user's wallet top-up history — excludes program/event payments!)
 const getWalletTransactions = async (req, res) => {
   try {
     const userId = Number(req.user?.id || req.query?.userId);
@@ -546,10 +524,18 @@ const getWalletTransactions = async (req, res) => {
       return res.status(200).json({ count: 0, data: [] });
     }
 
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { campus: true, currency: true } });
+    const defaultCurrency = user?.currency || currencyForCampus(user?.campus);
+
     const txs = await prisma.transaction.findMany({
       where: {
         userId,
         bookingId: null,
+        OR: [
+          { transactionType: 'TOPUP' },
+          { transactionRef: { startsWith: 'TOPUP-' } },
+          { description: { contains: 'Top-Up' } },
+        ],
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -561,6 +547,7 @@ const getWalletTransactions = async (req, res) => {
       description: t.description || 'Visa Wallet Top-Up',
       amount: Number(t.amount),
       price: Number(t.amount),
+      currency: t.currency || defaultCurrency,
       paymentMethod: t.description || 'Visa Card',
       paymentStatus: t.paymentStatus,
       transactionRef: t.transactionRef,

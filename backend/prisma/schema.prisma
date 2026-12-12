@@ -50,6 +50,16 @@ enum PaymentStatus {
   CANCELLED
 }
 
+enum PaymentMethod {
+  UNIVERSITY_CREDIT
+  WALLET
+  CARD
+  VISA
+  MOBILE_WALLET
+  CASH
+  FREE_VISIT
+}
+
 enum TaskType {
   PREP
   CLEAN_UP
@@ -64,21 +74,30 @@ model Facility {
   nameAr            String?
   category          String
   sportType         String?
-  campus            Campus
-  location          String?
-  capacity          Int?       @default(20)
-  description       String?    @db.Text
-  imageUrl          String?    @db.LongText
-  venueState        VenueState @default(OPEN)
-  rules             String?    @db.Text
-  rulesAr           String?    @db.Text
-  announcement      String?    @db.Text
-  announcementAr    String?    @db.Text
-  studentPrice      Decimal    @db.Decimal(10, 2)
-  staffPrice        Decimal    @db.Decimal(10, 2)
-  guestPrice        Decimal    @db.Decimal(10, 2)
-  externalPrice     Decimal?   @db.Decimal(10, 2)
-  peakSurcharge     Decimal    @default(50.00) @db.Decimal(10, 2)
+  campus                Campus
+  location              String?
+  building              String?
+  floor                 String?
+  room                  String?
+  currency              String     @default("EGP")
+  isFree                Boolean    @default(false)
+  capacity              Int?       @default(20)
+  description           String?    @db.Text
+  imageUrl              String?    @db.LongText
+  venueState            VenueState @default(OPEN)
+  rules                 String?    @db.Text
+  rulesAr               String?    @db.Text
+  announcement          String?    @db.Text
+  announcementAr        String?    @db.Text
+  studentPrice          Decimal    @db.Decimal(10, 2)
+  staffPrice            Decimal    @db.Decimal(10, 2)
+  guestPrice            Decimal    @db.Decimal(10, 2)
+  externalPrice         Decimal?   @db.Decimal(10, 2)
+  twoSlotStudentPrice   Decimal    @default(0.00) @db.Decimal(10, 2)
+  twoSlotStaffPrice     Decimal    @default(0.00) @db.Decimal(10, 2)
+  twoSlotGuestPrice     Decimal    @default(0.00) @db.Decimal(10, 2)
+  twoSlotExternalPrice  Decimal?   @db.Decimal(10, 2)
+  peakSurcharge         Decimal    @default(0.00) @db.Decimal(10, 2)
   hoursPlayed       Float      @default(0)
   maintenanceLimit  Float      @default(50)
   isActive          Boolean    @default(true)
@@ -102,8 +121,9 @@ model User {
   phone             String?
   nationalId        String?
   campus            Campus    @default(GIU)
+  currency          String    @default("EGP")
   role              Role      @default(STUDENT)
-  universityCredit  Decimal   @default(500.00) @db.Decimal(10, 2)
+  universityCredit  Decimal   @default(0.00) @db.Decimal(10, 2)
   penaltyFee        Decimal   @default(0.00) @db.Decimal(10, 2)
   cancellationCount Int       @default(0)
   bannedUntil       DateTime?
@@ -135,9 +155,10 @@ model Schedule {
   isAvailable Boolean   @default(true)
   blockReason String?   // e.g., "TOURNAMENT", "EXAM_HALL"
 
-  facility    Facility   @relation(fields: [facilityId], references: [id], onDelete: Cascade)
-  bookings    Booking[]
-  waitlists   Waitlist[]
+  facility          Facility   @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  bookings          Booking[]  @relation("PrimaryBookingSchedule")
+  secondaryBookings Booking[]  @relation("SecondaryBookingSchedule")
+  waitlists         Waitlist[]
 
   @@unique([facilityId, date, startTime])
   @@map("schedules_table")
@@ -145,41 +166,53 @@ model Schedule {
 
 // 4. BOOKINGS TABLE
 model Booking {
-  id          Int           @id @default(autoincrement())
-  userId      Int
-  facilityId  Int
-  scheduleId  Int
-  status      BookingStatus @default(PENDING_PAYMENT)
-  lockedUntil DateTime?     // 5-minute TTL hold timestamp
-  qrCodeHash  String?       @unique @db.VarChar(255)
-  checkedInAt DateTime?
-  createdAt   DateTime      @default(now())
+  id               Int           @id @default(autoincrement())
+  userId           Int
+  facilityId       Int
+  scheduleId       Int
+  secondScheduleId Int?
+  slotCount        Int           @default(1)
+  status           BookingStatus @default(PENDING_PAYMENT)
+  lockedUntil      DateTime?     // 5-minute TTL hold timestamp
+  qrCodeHash       String?       @unique @db.VarChar(255)
+  checkedInAt      DateTime?
+  createdAt        DateTime      @default(now())
 
-  user        User          @relation(fields: [userId], references: [id])
-  facility    Facility      @relation(fields: [facilityId], references: [id])
-  schedule    Schedule      @relation(fields: [scheduleId], references: [id])
-  transaction Transaction?
-  staffTasks  StaffTask[]
+  user             User          @relation(fields: [userId], references: [id])
+  facility         Facility      @relation(fields: [facilityId], references: [id])
+  schedule         Schedule      @relation("PrimaryBookingSchedule", fields: [scheduleId], references: [id])
+  secondSchedule   Schedule?     @relation("SecondaryBookingSchedule", fields: [secondScheduleId], references: [id])
+  transaction      Transaction?
+  staffTasks       StaffTask[]
 
   @@map("bookings_table")
 }
 
-// 5. TRANSACTIONS TABLE (With Dual Gateway, Wallet Top-Ups & 20% Maintenance Revenue Split)
+// 5. TRANSACTIONS TABLE (With Dual Gateway, Mobile Wallet, Currency, Discounts & 20% Maintenance Revenue Split)
 model Transaction {
-  id                 Int           @id @default(autoincrement())
+  id                 Int            @id @default(autoincrement())
   userId             Int?
-  bookingId          Int?          @unique
-  amount             Decimal       @db.Decimal(10, 2)
-  maintenanceFundCut Decimal       @default(0.00) @db.Decimal(10, 2)
-  netFacilityRevenue Decimal       @default(0.00) @db.Decimal(10, 2)
-  paymentMethod      String        // "UNIVERSITY_CREDIT", "WALLET", "CARD", "VISA", "CASH"
-  paymentStatus      PaymentStatus @default(PENDING)
-  transactionRef     String?       @unique
+  bookingId          Int?           @unique
+  programId          Int?
+  eventId            Int?
+  campus             String?
+  currency           String         @default("EGP")
+  transactionType    String         @default("BOOKING") // "BOOKING", "TOPUP", "PROGRAM", "EVENT", "REFUND"
+  amount             Decimal        @db.Decimal(10, 2)
+  discountCode       String?
+  discountAmount     Decimal        @default(0.00) @db.Decimal(10, 2)
+  maintenanceFundCut Decimal        @default(0.00) @db.Decimal(10, 2)
+  netFacilityRevenue Decimal        @default(0.00) @db.Decimal(10, 2)
+  paymentMethod      String         // "UNIVERSITY_CREDIT", "WALLET", "CARD", "VISA", "MOBILE_WALLET", "CASH", "FREE_VISIT"
+  paymentMethodType  PaymentMethod?
+  mobileWalletPhone  String?
+  paymentStatus      PaymentStatus  @default(PENDING)
+  transactionRef     String?        @unique
   description        String?
-  createdAt          DateTime      @default(now())
+  createdAt          DateTime       @default(now())
 
-  user               User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
-  booking            Booking?      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  user               User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  booking            Booking?       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
   @@map("transactions_table")
 }
@@ -233,6 +266,7 @@ model TrainingProgram {
   startTime     String
   endTime       String
   university    String              @default("GIU")
+  currency      String              @default("EGP")
   where         String              @default("COURT")
   whereLabel    String              @default("Court")
   floor         String?
@@ -275,6 +309,7 @@ model CampusEvent {
   category      String              @default("TOURNAMENT")
   categoryLabel String              @default("Tournament")
   campus        Campus              @default(GIU)
+  currency      String              @default("EGP")
   venue         String
   date          String
   endDate       String?
@@ -315,35 +350,44 @@ model EventRegistration {
 
 // 12. REWARD ITEMS CATALOG TABLE
 model RewardItem {
-  id           Int                @id @default(autoincrement())
-  title        String
-  description  String             @db.Text
-  pointsCost   Int
-  rewardType   String             @default("DISCOUNT_CODE")
-  rewardValue  String?
-  tierRequired String             @default("bronze")
-  audience     String?            @default("ALL")
-  expiresAt    String?
-  stock        Int                @default(100)
-  isActive     Boolean            @default(true)
-  createdAt    DateTime           @default(now())
+  id              Int                @id @default(autoincrement())
+  title           String
+  description     String             @db.Text
+  code            String?
+  discountPercent Int?               @default(20)
+  oneUsePerUser   Boolean            @default(true)
+  pointsCost      Int
+  rewardType      String             @default("DISCOUNT_CODE")
+  rewardValue     String?
+  tierRequired    String             @default("bronze")
+  audience        String?            @default("ALL")
+  appliesTo       String             @default("ALL")
+  expiresAt       String?
+  stock           Int                @default(100)
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
 
-  redemptions  RewardRedemption[]
+  redemptions     RewardRedemption[]
 
   @@map("reward_items_table")
 }
 
 // 13. REWARD REDEMPTIONS TABLE
 model RewardRedemption {
-  id           Int        @id @default(autoincrement())
-  userId       Int
-  rewardItemId Int
-  pointsSpent  Int
-  codeIssued   String?
-  redeemedAt   DateTime   @default(now())
+  id              Int        @id @default(autoincrement())
+  userId          Int
+  rewardItemId    Int
+  pointsSpent     Int
+  codeIssued      String?
+  discountPercent Int?       @default(20)
+  appliesTo       String     @default("ALL")
+  expiresAt       String?
+  isUsed          Boolean    @default(false)
+  usedAt          DateTime?
+  redeemedAt      DateTime   @default(now())
 
-  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  rewardItem   RewardItem @relation(fields: [rewardItemId], references: [id], onDelete: Cascade)
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rewardItem      RewardItem @relation(fields: [rewardItemId], references: [id], onDelete: Cascade)
 
   @@map("reward_redemptions_table")
 }

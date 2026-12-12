@@ -1,18 +1,14 @@
 const prisma = require('../config/db');
+const {
+  getCairoNowParts,
+  isFridayDate,
+  getCanonicalSlotsForDate,
+  isPrintCategory,
+} = require('../utils/campusHelpers');
 
-// Canonical 6 hourly evening slots: 5:00 PM (17:00) to 11:00 PM (23:00), 1 hour each
-const HOURLY_SLOTS = [
-  ['17:00', '18:00'],
-  ['18:00', '19:00'],
-  ['19:00', '20:00'],
-  ['20:00', '21:00'],
-  ['21:00', '22:00'],
-  ['22:00', '23:00'],
-];
-const VALID_START_TIMES = new Set(HOURLY_SLOTS.map(([s]) => s));
-const END_TIME_BY_START = Object.fromEntries(HOURLY_SLOTS);
-
-// 1. Get schedules for a facility & date (Auto-generates the 6 hourly 5:00 PM – 11:00 PM slots for ANY future date!)
+// 1. Get schedules for a facility & date
+//    - Fridays ONLY: 15 hourly slots from 08:00 to 23:00 (08:00-09:00 ... 22:00-23:00)
+//    - Saturday through Thursday: 6 hourly slots from 17:00 to 23:00 (17:00-18:00 ... 22:00-23:00)
 exports.getFacilitySchedules = async (req, res, next) => {
   try {
     const facilityId = parseInt(req.params.facilityId, 10);
@@ -21,62 +17,77 @@ exports.getFacilitySchedules = async (req, res, next) => {
     }
 
     const { date } = req.query;
+    const cairoNow = getCairoNowParts();
+    const todayStr = cairoNow.todayStr;
 
-    // Normalize target date to YYYY-MM-DD (no 30-day limit — any future date is supported)
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
-    let cleanDateStr;
-    if (date) {
-      cleanDateStr = String(date).split('T')[0];
-    } else {
-      cleanDateStr = todayStr;
+    const cleanDateStr = date ? String(date).split('T')[0] : todayStr;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDateStr)) {
+      return res.status(400).json({ error: 'Invalid date format. Use YYYY-MM-DD.' });
     }
-    const targetDateObj = new Date(`${cleanDateStr}T00:00:00.000Z`);
 
-    // Create a 24-hour range around that date to avoid any timezone mismatch
+    const isFriday = isFridayDate(cleanDateStr);
+    const canonicalSlots = getCanonicalSlotsForDate(cleanDateStr);
+    const validStartTimes = new Set(canonicalSlots.map(([s]) => s));
+    const endTimeByStart = Object.fromEntries(canonicalSlots);
+
+    const targetDateObj = new Date(`${cleanDateStr}T00:00:00.000Z`);
     const startOfDay = new Date(targetDateObj);
     startOfDay.setUTCHours(0, 0, 0, 0);
     const endOfDay = new Date(targetDateObj);
     endOfDay.setUTCHours(23, 59, 59, 999);
 
-    let existingSchedules = await prisma.schedule.findMany({
-      where: {
-        facilityId,
-        date: {
-          gte: startOfDay,
-          lte: endOfDay,
+    const [facility, existingSchedules] = await Promise.all([
+      prisma.facility.findUnique({ where: { id: facilityId } }),
+      prisma.schedule.findMany({
+        where: {
+          facilityId,
+          date: {
+            gte: startOfDay,
+            lte: endOfDay,
+          },
         },
-      },
-      include: {
-        bookings: {
-          select: { id: true, status: true },
+        include: {
+          bookings: {
+            select: { id: true, status: true },
+          },
+          secondaryBookings: {
+            select: { id: true, status: true },
+          },
         },
-      },
-      orderBy: { startTime: 'asc' },
-    });
+        orderBy: { startTime: 'asc' },
+      }),
+    ]);
 
+    const isOpenVisitPrintSpace = facility ? isPrintCategory(facility.category, facility.sportType) : false;
     const isPastDate = cleanDateStr < todayStr;
 
-    // Clean up unbooked legacy non-hourly slots and normalize any existing 17:00-22:00 slots to 1-hour endTime
+    // Clean up unbooked legacy non-canonical slots and normalize existing slots to 1-hour duration & HH:MM padding
     const unbookedLegacyIds = [];
+    const normalizedPresentStarts = new Set();
     for (const s of existingSchedules) {
-      const expectedEnd = END_TIME_BY_START[s.startTime];
+      const rawStart = String(s.startTime || '').trim();
+      const paddedStart = /^\d:\d{2}$/.test(rawStart) ? `0${rawStart}` : rawStart;
+      const expectedEnd = endTimeByStart[paddedStart];
+      const hasAnyBooking =
+        (s.bookings && s.bookings.length > 0) ||
+        (s.secondaryBookings && s.secondaryBookings.length > 0);
+
       if (!expectedEnd) {
-        // Legacy slot outside 17:00..22:00 (e.g. 10:00, 12:00, 14:00, 16:00)
-        if (!s.bookings || s.bookings.length === 0) {
+        if (!hasAnyBooking) {
           unbookedLegacyIds.push(s.id);
         }
-      } else if (s.endTime !== expectedEnd || Number(s.durationHrs) !== 1.0) {
-        // Existing slot at 18:00 or 20:00 with legacy 1.5h endTime -> normalize to 1-hour slot
-        await prisma.schedule.update({
-          where: { id: s.id },
-          data: {
-            endTime: expectedEnd,
-            durationHrs: 1.0,
-          },
-        }).catch(() => { });
+      } else {
+        normalizedPresentStarts.add(paddedStart);
+        if (s.startTime !== paddedStart || s.endTime !== expectedEnd || Number(s.durationHrs) !== 1.0) {
+          await prisma.schedule.update({
+            where: { id: s.id },
+            data: {
+              startTime: paddedStart,
+              endTime: expectedEnd,
+              durationHrs: 1.0,
+            },
+          }).catch(() => { });
+        }
       }
     }
 
@@ -86,35 +97,33 @@ exports.getFacilitySchedules = async (req, res, next) => {
       }).catch(() => { });
     }
 
-    // Ensure all 6 hourly slots (17:00-18:00 ... 22:00-23:00) exist for today or any future date
+    // ALWAYS ensure ALL canonical slots for this weekday exist (15 on Friday 08:00-23:00, 6 on Sat-Thu 17:00-23:00)
+    // Never skip generation just because some evening slots already exist for that date!
     if (!isPastDate) {
-      const presentStarts = new Set(
-        existingSchedules
-          .filter((s) => VALID_START_TIMES.has(s.startTime))
-          .map((s) => s.startTime)
-      );
+      const missingSlots = canonicalSlots
+        .filter(([startTime]) => !normalizedPresentStarts.has(startTime))
+        .map(([startTime, endTime]) => ({
+          facilityId,
+          date: startOfDay,
+          startTime,
+          endTime,
+          durationHrs: 1.0,
+          isAvailable: true,
+        }));
 
-      for (const [startTime, endTime] of HOURLY_SLOTS) {
-        if (!presentStarts.has(startTime)) {
-          try {
-            await prisma.schedule.create({
-              data: {
-                facilityId,
-                date: startOfDay,
-                startTime,
-                endTime,
-                durationHrs: 1.0,
-                isAvailable: true,
-              },
-            });
-          } catch {
-            // Ignore duplicate key if concurrent request created it
+      if (missingSlots.length > 0) {
+        await prisma.schedule.createMany({
+          data: missingSlots,
+          skipDuplicates: true,
+        }).catch(async () => {
+          for (const slotData of missingSlots) {
+            await prisma.schedule.create({ data: slotData }).catch(() => { });
           }
-        }
+        });
       }
     }
 
-    // Re-fetch ONLY the 6 hourly evening slots (17:00 - 23:00)
+    // Re-fetch ONLY the canonical slots for this weekday (15 on Friday, 6 on Sat-Thu)
     let schedules = await prisma.schedule.findMany({
       where: {
         facilityId,
@@ -123,36 +132,74 @@ exports.getFacilitySchedules = async (req, res, next) => {
           lte: endOfDay,
         },
         startTime: {
-          in: Array.from(VALID_START_TIMES),
+          in: Array.from(validStartTimes),
+        },
+      },
+      include: {
+        bookings: {
+          where: { status: { in: ['CONFIRMED', 'CHECKED_IN', 'COMPLETED'] } },
+          select: { id: true },
+        },
+        secondaryBookings: {
+          where: { status: { in: ['CONFIRMED', 'CHECKED_IN', 'COMPLETED'] } },
+          select: { id: true },
         },
       },
       orderBy: { startTime: 'asc' },
     });
 
-    // Block past dates or elapsed time slots on today's date
-    if (isPastDate) {
-      schedules = schedules.map((s) => ({
-        ...s,
-        isAvailable: false,
-        blockReason: s.blockReason || 'Past date',
-      }));
-    } else if (cleanDateStr === todayStr) {
-      schedules = schedules.map((s) => {
-        const slotStart = new Date(`${todayStr}T${s.startTime}:00`);
-        if (!isNaN(slotStart.getTime()) && slotStart.getTime() < now.getTime()) {
+    const venueLocked = facility && facility.venueState !== 'OPEN';
+
+    schedules = schedules.map((s) => {
+      const visitCount = (s.bookings?.length || 0) + (s.secondaryBookings?.length || 0);
+      const base = {
+        id: s.id,
+        facilityId: s.facilityId,
+        date: s.date,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        durationHrs: s.durationHrs,
+        isAvailable: isOpenVisitPrintSpace ? (!s.blockReason && !venueLocked) : Boolean(s.isAvailable),
+        blockReason: s.blockReason,
+        visitCount,
+      };
+
+      if (isPastDate) {
+        return {
+          ...base,
+          isAvailable: false,
+          blockReason: base.blockReason || 'Past date',
+        };
+      }
+
+      if (venueLocked) {
+        return {
+          ...base,
+          isAvailable: false,
+          blockReason: base.blockReason || facility.venueState,
+        };
+      }
+
+      if (cleanDateStr === todayStr) {
+        const [h, m] = String(s.startTime || '00:00').split(':').map(Number);
+        const slotStartMinutes = (h || 0) * 60 + (m || 0);
+        if (slotStartMinutes <= cairoNow.minutesNow) {
           return {
-            ...s,
+            ...base,
             isAvailable: false,
-            blockReason: s.blockReason || 'Passed',
+            blockReason: base.blockReason || 'Passed',
           };
         }
-        return s;
-      });
-    }
+      }
+
+      return base;
+    });
 
     res.status(200).json({
       facilityId,
       date: cleanDateStr,
+      isFriday,
+      openingHours: isFriday ? '08:00 - 23:00' : '17:00 - 23:00',
       bookingWindowDays: null,
       unlimitedAdvanceBooking: true,
       totalSlots: schedules.length,

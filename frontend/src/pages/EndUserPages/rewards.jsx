@@ -10,7 +10,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { usePoints } from '../../hooks/usePoints';
 import { getCurrentUser } from '../../api/users';
 import { getBookings } from '../../api/bookings';
-import { getOffers, audienceAllows } from '../../api/offers';
+import { getOffers, audienceAllows, appliesToLabel } from '../../api/offers';
 import { summarize, rewardStatus, POINTS_PER_SESSION } from '../../utils/accountState';
 import '../../styles/account.css';
 import { notify } from '../../utils/notify';
@@ -29,20 +29,43 @@ export default function Rewards() {
 
     const [dialog, setDialog] = useState(null); // { type: 'confirm', offer } | { type: 'done', claim }
     const [claimError, setClaimError] = useState(null);
+    const [claiming, setClaiming] = useState(false);
     const closeDialog = useCallback(() => { setDialog(null); setClaimError(null); }, []);
 
-    const confirmClaim = () => {
+    const confirmClaim = async () => {
+        if (!dialog?.offer || claiming) return;
+        setClaimError(null);
+        setClaiming(true);
         try {
-            const claim = points.claim(dialog.offer);
+            let issuedCode = dialog.offer.code || null;
+            if (window.TripleG1D_API?.redeemReward && /^\d+$/.test(String(dialog.offer.id))) {
+                const res = await window.TripleG1D_API.redeemReward(dialog.offer.id);
+                issuedCode = res?.code || issuedCode;
+            }
+            let claim;
+            try {
+                claim = points.claim(dialog.offer);
+            } catch {
+                claim = {
+                    offerId: dialog.offer.id,
+                    title: dialog.offer.title,
+                    code: issuedCode,
+                };
+            }
+            if (issuedCode) claim = { ...claim, code: issuedCode };
             notify({
                 kind: 'info',
                 title: 'Offer claimed',
-                text: `You claimed ${dialog.offer.title}${dialog.offer.code ? `. Your code: ${dialog.offer.code}` : ''}.`,
+                text: `You claimed ${dialog.offer.title}${claim.code ? `. Your code: ${claim.code}` : ''}.`,
                 to: '/rewards',
             });
+            reloadOffers();
+            reloadUser();
             setDialog({ type: 'done', claim });
         } catch (err) {
             setClaimError(err.message);
+        } finally {
+            setClaiming(false);
         }
     };
 
@@ -86,7 +109,7 @@ export default function Rewards() {
                             ) : (
                                 <div className="offer-grid" style={{ overflowY: 'auto', maxHeight: 'calc(100vh - 30rem)', minHeight: '14rem' }}>
                                     {visibleOffers.map((o) => {
-                                        const claimed = points.claims.find((c) => c.offerId === o.id);
+                                        const claimed = Boolean(o.claimed) || Boolean(points.claims.find((c) => c.offerId === o.id));
                                         const missing = o.pointsCost - points.available;
                                         return (
                                             <article key={o.id} className={`offer-card${claimed ? ' offer-card--claimed' : ''}`}>
@@ -94,7 +117,12 @@ export default function Rewards() {
                                                 <div className="offer-card__body">
                                                     <h3>{o.title}</h3>
                                                     {o.description && <p>{o.description}</p>}
-                                                    <span className="offer-card__cost">{o.pointsCost} points</span>
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
+                                                        <span className="offer-card__cost">{o.pointsCost} points</span>
+                                                        <span className="acct-chip" style={{ fontSize: '.7rem', padding: '.1rem .55rem' }}>
+                                                            {appliesToLabel(o.appliesTo)}
+                                                        </span>
+                                                    </div>
                                                 </div>
 
                                                 {claimed ? (
@@ -135,8 +163,10 @@ export default function Rewards() {
                         </p>
                         {claimError && <p className="auth__error" role="alert">{claimError}</p>}
                         <div className="xmodal__actions">
-                            <button type="button" className="btn btn--white" onClick={closeDialog}>Cancel</button>
-                            <button type="button" className="btn btn--maroon" onClick={confirmClaim}>Claim</button>
+                            <button type="button" className="btn btn--white" disabled={claiming} onClick={closeDialog}>Cancel</button>
+                            <button type="button" className="btn btn--maroon" disabled={claiming} onClick={confirmClaim}>
+                                {claiming ? 'Claiming…' : 'Claim'}
+                            </button>
                         </div>
                     </div>
                 )}

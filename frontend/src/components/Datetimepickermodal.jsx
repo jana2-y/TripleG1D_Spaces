@@ -262,7 +262,7 @@ export default function DateTimePickerModal({ facility, value, onSelect, onClose
                         ) : visible.length === 0 ? (
                             <p className="picker__hint">No scheduled slots available for this date.</p>
                         ) : (
-                            <div className="slots">
+                            <div className="slots" style={{ maxHeight: '22rem', overflowY: 'auto', paddingRight: '0.2rem' }}>
                                 {visible.map(({ slot, status }) => {
                                     const isSelected = pickedIds.includes(slot.id);
                                     return (

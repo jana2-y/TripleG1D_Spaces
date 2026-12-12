@@ -2,6 +2,14 @@ const crypto = require('crypto');
 const QRCode = require('qrcode');
 const prisma = require('../config/db');
 const { formatFacilityRecord } = require('./publicController');
+const { formatBookingRecord } = require('./bookingController');
+const {
+  EUR_TO_EGP_RATE,
+  normalizeCampus,
+  currencyForCampus,
+  toEGP,
+  validateStrictPhone,
+} = require('../utils/campusHelpers');
 
 // Helper: Generate HMAC-SHA256 Digital Signature so QR Passes cannot be forged
 const createHmacSignature = (bookingId, userId, scheduleId) => {
@@ -13,21 +21,31 @@ const createHmacSignature = (bookingId, userId, scheduleId) => {
     .slice(0, 24);
 };
 
+// Helper: Detect wallet top-ups so they are NEVER counted as platform booking/activity revenue
+const isTopUpTransaction = (tx) => {
+  if (!tx) return false;
+  if (String(tx.transactionType || '').toUpperCase() === 'TOPUP') return true;
+  if (String(tx.transactionRef || '').toUpperCase().startsWith('TOPUP-')) return true;
+  if (String(tx.description || '').toLowerCase().includes('top-up')) return true;
+  return false;
+};
+
 // GET /api/bookings/ticket/:bookingId (Cryptographically Signed & Time-Sensitive QR Gate Pass)
 const generateBookingQRCode = async (req, res) => {
   try {
     const { bookingId } = req.params;
-    const userId = req.user.id;
+    const userId = req.user?.id ? Number(req.user.id) : null;
 
     const booking = await prisma.booking.findUnique({
-      where: { id: parseInt(bookingId) },
-      include: { facility: true, user: true, schedule: true },
+      where: { id: parseInt(bookingId, 10) },
+      include: { facility: true, user: true, schedule: true, secondSchedule: true },
     });
 
-    if (!booking || booking.userId !== userId) {
+    if (!booking || (userId && booking.userId !== userId && req.user?.role !== 'ADMIN')) {
       return res.status(404).json({ message: 'Booking not found or unauthorized' });
     }
 
+    const formatted = formatBookingRecord(booking);
     const signature = createHmacSignature(booking.id, booking.userId, booking.scheduleId);
     const qrCodeHash = `G1D-${booking.id}-${signature}`;
 
@@ -38,6 +56,7 @@ const generateBookingQRCode = async (req, res) => {
       });
     }
 
+    const timeRange = `${formatted.schedule.startTime}-${formatted.schedule.endTime}`;
     const qrPayload = JSON.stringify({
       bookingId: booking.id,
       signature,
@@ -46,8 +65,9 @@ const generateBookingQRCode = async (req, res) => {
       role: booking.user.role,
       facility: booking.facility.name,
       campus: booking.facility.campus,
-      date: booking.schedule.date,
-      time: `${booking.schedule.startTime}-${booking.schedule.endTime}`,
+      date: formatted.schedule.date,
+      time: timeRange,
+      slotCount: formatted.slotCount,
     });
 
     const qrCodeDataUrl = await QRCode.toDataURL(qrPayload);
@@ -61,11 +81,13 @@ const generateBookingQRCode = async (req, res) => {
         signatureAlgorithm: 'HMAC-SHA256',
         facility: booking.facility.name,
         campus: booking.facility.campus,
-        date: booking.schedule.date,
-        time: booking.schedule.startTime,
+        date: formatted.schedule.date,
+        time: timeRange,
+        slotCount: formatted.slotCount,
         status: booking.status,
       },
       qrCode: qrCodeDataUrl,
+      qrCodeImage: qrCodeDataUrl,
     });
   } catch (error) {
     res.status(500).json({ message: 'Error generating QR code', error: error.message });
@@ -78,8 +100,8 @@ const verifyAndCheckIn = async (req, res) => {
     const { bookingId } = req.body;
 
     const booking = await prisma.booking.findUnique({
-      where: { id: parseInt(bookingId) },
-      include: { facility: true, user: true, schedule: true },
+      where: { id: parseInt(bookingId, 10) },
+      include: { facility: true, user: true, schedule: true, secondSchedule: true },
     });
 
     if (!booking) {
@@ -189,10 +211,9 @@ const triggerEmergencySOS = async (req, res) => {
   }
 };
 
-// GET /api/operations/analytics (Executive Dashboard for Admin & Facility Staff)
+// GET /api/operations/analytics (Executive Dashboard with Accurate Paid Revenue & EUR->EGP Conversion)
 const getOperationsAndFinanceDashboard = async (req, res) => {
   try {
-    // Auto-seed default staff tasks if none exist yet so Facility & Admin dashboards have rich live data
     const existingTaskCount = await prisma.staffTask.count();
     if (existingTaskCount === 0) {
       const allFacs = await prisma.facility.findMany({ orderBy: { id: 'asc' } });
@@ -225,8 +246,35 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
       }
     }
 
-    const [transactions, tasks, facilities, waitlistCount, recentBookings, totalUsers, totalPrograms, totalEvents] = await Promise.all([
-      prisma.transaction.findMany({ where: { paymentStatus: { in: ['COMPLETED', 'PAID'] }, bookingId: { not: null } } }),
+    const [
+      paidTransactions,
+      programsList,
+      eventsList,
+      tasks,
+      facilities,
+      waitlistCount,
+      recentBookings,
+      totalUsers,
+      totalPrograms,
+      totalEvents,
+    ] = await Promise.all([
+      prisma.transaction.findMany({
+        where: {
+          paymentStatus: { in: ['COMPLETED', 'PAID'] },
+        },
+        include: {
+          booking: {
+            select: {
+              id: true,
+              status: true,
+              facility: { select: { campus: true, currency: true } },
+            },
+          },
+          user: { select: { campus: true, currency: true } },
+        },
+      }),
+      prisma.trainingProgram.findMany({ select: { id: true, university: true, currency: true } }).catch(() => []),
+      prisma.campusEvent.findMany({ select: { id: true, campus: true, currency: true } }).catch(() => []),
       prisma.staffTask.findMany({
         include: { facility: { select: { id: true, name: true, campus: true } } },
         orderBy: { createdAt: 'desc' },
@@ -237,10 +285,12 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
       }),
       prisma.waitlist.count({ where: { notified: false } }),
       prisma.booking.findMany({
+        where: { status: { notIn: ['PENDING_PAYMENT', 'EXPIRED'] } },
         include: {
           user: { select: { id: true, fullName: true, email: true, role: true, campus: true } },
-          facility: { select: { id: true, name: true, campus: true, category: true } },
+          facility: { select: { id: true, name: true, campus: true, category: true, currency: true } },
           schedule: true,
+          secondSchedule: true,
           transaction: true,
         },
         orderBy: { createdAt: 'desc' },
@@ -251,17 +301,103 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
       prisma.campusEvent.count().catch(() => 0),
     ]);
 
-    const grossRevenue = transactions.reduce((sum, t) => sum + Number(t.amount), 0);
-    const totalMaintenanceFund = transactions.reduce((sum, t) => sum + Number(t.maintenanceFundCut), 0);
-    const totalNetRevenue = transactions.reduce((sum, t) => sum + Number(t.netFacilityRevenue), 0);
+    const programById = new Map(programsList.map((p) => [Number(p.id), p]));
+    const eventById = new Map(eventsList.map((e) => [Number(e.id), e]));
+
+    let bookingsRevenueEGP = 0;
+    let programsRevenueEGP = 0;
+    let eventsRevenueEGP = 0;
+    let legitimateTxCount = 0;
+    let totalNativeEGP = 0;
+    let totalNativeEUR = 0;
+
+    for (const tx of paidTransactions) {
+      // Strictly exclude wallet top-ups (never double-count top-ups as booking revenue!)
+      if (isTopUpTransaction(tx)) continue;
+
+      const amt = Number(tx.amount || 0);
+      if (amt <= 0) continue;
+
+      const refUpper = String(tx.transactionRef || '').toUpperCase();
+      const txType = String(tx.transactionType || '').toUpperCase();
+
+      if (tx.bookingId != null) {
+        // Strictly exclude bookings that were cancelled, expired, or never confirmed
+        if (tx.booking && ['CANCELLED', 'EXPIRED', 'PENDING_PAYMENT'].includes(tx.booking.status)) {
+          continue;
+        }
+        const txCurrency =
+          tx.currency && tx.currency !== 'EGP'
+            ? tx.currency
+            : currencyForCampus(tx.booking?.facility?.campus || tx.campus || 'GIU');
+        const egp = toEGP(amt, txCurrency);
+        bookingsRevenueEGP += egp;
+        legitimateTxCount += 1;
+        if (txCurrency === 'EUR') totalNativeEUR += amt;
+        else totalNativeEGP += amt;
+      } else if (txType === 'PROGRAM' || tx.programId != null || refUpper.startsWith('PROG-')) {
+        let pid = tx.programId ? Number(tx.programId) : null;
+        if (!pid) {
+          const m = /^PROG-(\d+)-/i.exec(refUpper);
+          if (m) pid = Number(m[1]);
+        }
+        const prog = pid ? programById.get(pid) : null;
+        const txCurrency =
+          tx.currency && tx.currency !== 'EGP'
+            ? tx.currency
+            : currencyForCampus(prog?.university || tx.campus || 'GIU');
+        const egp = toEGP(amt, txCurrency);
+        programsRevenueEGP += egp;
+        legitimateTxCount += 1;
+        if (txCurrency === 'EUR') totalNativeEUR += amt;
+        else totalNativeEGP += amt;
+      } else if (txType === 'EVENT' || tx.eventId != null || refUpper.startsWith('EVENT-')) {
+        let eid = tx.eventId ? Number(tx.eventId) : null;
+        if (!eid) {
+          const m = /^EVENT-(\d+)-/i.exec(refUpper);
+          if (m) eid = Number(m[1]);
+        }
+        const ev = eid ? eventById.get(eid) : null;
+        const txCurrency =
+          tx.currency && tx.currency !== 'EGP'
+            ? tx.currency
+            : currencyForCampus(ev?.campus || tx.campus || 'GIU');
+        const egp = toEGP(amt, txCurrency);
+        eventsRevenueEGP += egp;
+        legitimateTxCount += 1;
+        if (txCurrency === 'EUR') totalNativeEUR += amt;
+        else totalNativeEGP += amt;
+      }
+    }
+
+    bookingsRevenueEGP = Number(bookingsRevenueEGP.toFixed(2));
+    programsRevenueEGP = Number(programsRevenueEGP.toFixed(2));
+    eventsRevenueEGP = Number(eventsRevenueEGP.toFixed(2));
+    const totalPlatformGrossRevenueEGP = Number(
+      (bookingsRevenueEGP + programsRevenueEGP + eventsRevenueEGP).toFixed(2)
+    );
+    const totalMaintenanceFund = Number((totalPlatformGrossRevenueEGP * 0.20).toFixed(2));
+    const totalNetRevenue = Number((totalPlatformGrossRevenueEGP - totalMaintenanceFund).toFixed(2));
 
     res.status(200).json({
       message: 'TripleG1D Executive Operations & Financial Ledger',
       financialSummary: {
-        totalTransactions: transactions.length,
-        grossRevenueEGP: grossRevenue,
+        totalTransactions: legitimateTxCount,
+        // Note: adminhome.jsx adds grossRevenueEGP (bookings) + programsRevenueEGP + eventsRevenue (from /api/events),
+        // so keeping grossRevenueEGP as bookings-only prevents double-counting while totalPlatformGrossRevenueEGP gives the full sum!
+        grossRevenueEGP: bookingsRevenueEGP,
+        bookingsRevenueEGP,
+        programsRevenueEGP,
+        eventsRevenueEGP,
+        totalPlatformGrossRevenueEGP,
         maintenanceFundCut20PercentEGP: totalMaintenanceFund,
         netUniversityRevenueEGP: totalNetRevenue,
+        eurToEgpRate: EUR_TO_EGP_RATE,
+        byCurrency: {
+          EGP: Number(totalNativeEGP.toFixed(2)),
+          EUR: Number(totalNativeEUR.toFixed(2)),
+          EURConvertedToEGP: toEGP(totalNativeEUR, 'EUR'),
+        },
       },
       operationsSummary: {
         pendingStaffTasks: tasks.filter((t) => !t.isResolved).length,
@@ -272,10 +408,11 @@ const getOperationsAndFinanceDashboard = async (req, res) => {
         totalPrograms,
         totalEvents,
         totalBookings: recentBookings.length,
+        programsRevenueEGP,
       },
       facilityHealthTracker: facilities.map((f) => formatFacilityRecord(f)),
       recentStaffTasks: tasks.slice(0, 30),
-      recentBookings,
+      recentBookings: recentBookings.map(formatBookingRecord),
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load operations analytics', error: error.message });
@@ -318,19 +455,23 @@ const createStaffTask = async (req, res) => {
 const getAllBookingsForOperations = async (req, res) => {
   try {
     const bookings = await prisma.booking.findMany({
+      where: { status: { notIn: ['PENDING_PAYMENT', 'EXPIRED'] } },
       include: {
         user: { select: { id: true, fullName: true, email: true, role: true, campus: true, universityId: true } },
         facility: true,
         schedule: true,
+        secondSchedule: true,
         transaction: true,
       },
       orderBy: { createdAt: 'desc' },
       take: 50,
     });
 
+    const formatted = bookings.map(formatBookingRecord);
+
     res.status(200).json({
-      count: bookings.length,
-      data: bookings,
+      count: formatted.length,
+      data: formatted,
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load bookings', error: error.message });
@@ -347,6 +488,7 @@ const getAllUsersAdmin = async (req, res) => {
         email: true,
         role: true,
         campus: true,
+        currency: true,
         universityId: true,
         faculty: true,
         phone: true,
@@ -368,9 +510,14 @@ const getAllUsersAdmin = async (req, res) => {
       orderBy: { createdAt: 'desc' },
     });
 
+    const enriched = users.map((u) => ({
+      ...u,
+      currency: u.currency || currencyForCampus(u.campus),
+    }));
+
     res.status(200).json({
-      count: users.length,
-      data: users,
+      count: enriched.length,
+      data: enriched,
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to fetch users', error: error.message });
@@ -409,10 +556,11 @@ const updateUserAdmin = async (req, res) => {
     }
     if (phone !== undefined) {
       if (phone && String(phone).trim()) {
-        const cleanPhone = String(phone).replace(/\s+/g, '');
-        if (!/^\d{10,15}$/.test(cleanPhone)) {
-          return res.status(400).json({ message: 'Phone number must contain between 10 and 15 digits only.' });
+        const phoneValidation = validateStrictPhone(phone, 'Phone number');
+        if (phoneValidation.error) {
+          return res.status(400).json({ message: phoneValidation.error });
         }
+        const cleanPhone = phoneValidation.phone;
         const phoneTaken = await prisma.user.findFirst({
           where: { phone: cleanPhone, NOT: { id: userId } },
         });
@@ -426,7 +574,9 @@ const updateUserAdmin = async (req, res) => {
     }
     if (faculty !== undefined) data.faculty = faculty ? String(faculty).trim() : null;
     if (campus && ['GIU', 'GUC', 'BERLIN', 'ULM'].includes(String(campus).toUpperCase())) {
-      data.campus = String(campus).toUpperCase();
+      const nextCampus = normalizeCampus(campus);
+      data.campus = nextCampus;
+      data.currency = currencyForCampus(nextCampus);
     }
     if (universityId !== undefined) data.universityId = universityId ? String(universityId).trim() : null;
     if (nationalId !== undefined) data.nationalId = nationalId ? String(nationalId).trim() : null;
@@ -453,7 +603,10 @@ const updateUserAdmin = async (req, res) => {
 
     res.status(200).json({
       message: `Updated account for ${updated.fullName}.`,
-      user: updated,
+      user: {
+        ...updated,
+        currency: updated.currency || currencyForCampus(updated.campus),
+      },
     });
   } catch (error) {
     res.status(500).json({ message: 'Failed to update user account', error: error.message });
@@ -466,11 +619,10 @@ const resolveStaffTask = async (req, res) => {
     const { taskId } = req.params;
 
     const task = await prisma.staffTask.update({
-      where: { id: parseInt(taskId) },
+      where: { id: parseInt(taskId, 10) },
       data: { isResolved: true },
     });
 
-    // If staff resolved a 50-hour MAINTENANCE_INSPECTION, reset hoursPlayed to 0 and reopen court!
     if (task.taskType === 'MAINTENANCE_INSPECTION') {
       await prisma.facility.update({
         where: { id: task.facilityId },

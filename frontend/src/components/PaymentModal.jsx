@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
     X, ChevronDown, Check, ShieldCheck, CreditCard, Wallet,
-    Banknote, CheckCircle2, AlertCircle, Info, Store, Loader2,
+    Banknote, Smartphone, CheckCircle2, AlertCircle, Info, Store, Loader2,
 } from 'lucide-react';
 import '../styles/payment.css';
 
 /* ------------------------------------------------------------------ */
-/* Methods (Strictly Wallet, Visa Card & Cash Only)                    */
+/* Methods (Wallet, Visa Card, Mobile Wallet & Cash)                  */
 /* ------------------------------------------------------------------ */
 const METHODS = [
     { id: 'wallet', label: 'Wallet (University Credit)', icon: Wallet },
     { id: 'card', label: 'Visa / Credit-Debit Card', icon: CreditCard },
+    { id: 'mobile_wallet', label: 'Mobile Wallet (Vodafone / Orange / Etisalat / WE Cash)', icon: Smartphone },
     { id: 'cash', label: 'Cash (Pay at Venue)', icon: Banknote },
 ];
+
+const MOBILE_PROVIDERS = ['Vodafone', 'Orange', 'Etisalat', 'WE Cash'];
 
 /* ------------------------------------------------------------------ */
 /* Input helpers                                                       */
 /* ------------------------------------------------------------------ */
-const digits = (v) => v.replace(/\D/g, '');
+const digits = (v) => String(v || '').replace(/\D/g, '');
 const fmtCard = (v) => digits(v).slice(0, 16).replace(/(.{4})/g, '$1 ').trim();
 const fmtExpiry = (v) => {
     const d = digits(v).slice(0, 4);
@@ -44,8 +47,15 @@ function validate(method, f, { canAfford }) {
             if (!validExpiry(f.expiry)) e.expiry = 'Use a future date as MM/YY.';
             if (!/^\d{3}$/.test(f.cvv)) e.cvv = 'Enter a 3-digit CVV.';
             break;
+        case 'mobile_wallet': {
+            const cleanPhone = digits(f.mobilePhone);
+            if (!/^0\d{10}$/.test(cleanPhone)) {
+                e.mobilePhone = 'Mobile wallet number must be exactly 11 digits starting with 0 (e.g. 01012345678).';
+            }
+            break;
+        }
         case 'wallet':
-            if (!canAfford) e.wallet = 'Top up your wallet or choose Visa Card / Cash to continue.';
+            if (!canAfford) e.wallet = 'Top up your wallet or choose Visa Card, Mobile Wallet, or Cash to continue.';
             break;
         default:
     }
@@ -149,23 +159,34 @@ function Field({ label, error, children, className = '' }) {
 /* ------------------------------------------------------------------ */
 /* Modal                                                               */
 /* ------------------------------------------------------------------ */
-function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet', discountCode: initialDiscount = '', onClose, onPay }) {
+function PaymentPanel({
+    amount,
+    currency,
+    walletBalance,
+    defaultMethod = 'wallet',
+    discountCode: initialDiscount = '',
+    checkoutType = null,
+    onClose,
+    onPay,
+}) {
     const resolvedDefault = METHODS.some((m) => m.id === defaultMethod) ? defaultMethod : 'wallet';
     const [method, setMethod] = useState(resolvedDefault);
     const [discountCode, setDiscountCode] = useState(initialDiscount);
+    const [promoState, setPromoState] = useState({ checking: false, applied: null, error: '' });
     const [submitted, setSubmitted] = useState(false);
     const [busy, setBusy] = useState(false);
     const [failure, setFailure] = useState('');
     const [f, setF] = useState({
-        holder: '', number: '', expiry: '', cvv: '',
+        holder: '', number: '', expiry: '', cvv: '', mobilePhone: '', mobileProvider: MOBILE_PROVIDERS[0],
     });
     const panel = useRef(null);
 
     const set = (key) => (e) => setF((s) => ({ ...s, [key]: e.target.value }));
     const setFmt = (key, fn) => (e) => setF((s) => ({ ...s, [key]: fn(e.target.value) }));
 
-    const canAfford = walletBalance >= amount;
-    const shortBy = Math.max(0, amount - walletBalance);
+    const effectiveAmount = promoState.applied ? Number(promoState.applied.discountedTotal) : Number(amount);
+    const canAfford = walletBalance >= effectiveAmount;
+    const shortBy = Math.max(0, Number((effectiveAmount - walletBalance).toFixed(2)));
     const errors = useMemo(
         () => validate(method, f, { canAfford }),
         [method, f, canAfford],
@@ -188,28 +209,70 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
         setFailure('');
     };
 
+    const handleApplyCode = async () => {
+        const clean = discountCode.trim().toUpperCase();
+        if (!clean) {
+            setPromoState({ checking: false, applied: null, error: '' });
+            return;
+        }
+        if (typeof window.TripleG1D_API?.validateDiscountCode !== 'function') return;
+
+        setPromoState({ checking: true, applied: null, error: '' });
+        setFailure('');
+        try {
+            const res = await window.TripleG1D_API.validateDiscountCode(clean, amount, checkoutType);
+            setPromoState({
+                checking: false,
+                applied: {
+                    code: res.code || clean,
+                    discountPercent: Number(res.discountPercent || 0),
+                    discountAmount: Number(res.discountAmount || 0),
+                    discountedTotal: Number(res.discountedTotal ?? amount),
+                    offerTitle: res.offerTitle || 'Discount Offer',
+                },
+                error: '',
+            });
+        } catch (err) {
+            setPromoState({
+                checking: false,
+                applied: null,
+                error: err?.message || 'Invalid or ineligible discount code.',
+            });
+        }
+    };
+
     const handlePay = async () => {
         setSubmitted(true);
         setFailure('');
         if (Object.keys(errors).length) return;
 
+        const cleanMobilePhone = method === 'mobile_wallet' ? digits(f.mobilePhone) : null;
         const details = {
             card: { holder: f.holder.trim(), last4: digits(f.number).slice(-4), expiry: f.expiry },
+            mobile_wallet: { phone: cleanMobilePhone, mobileWalletPhone: cleanMobilePhone, provider: f.mobileProvider },
             wallet: {},
             cash: {},
         }[method] || {};
 
-        const paymentMethod = method === 'card' ? 'CARD' : method === 'cash' ? 'CASH' : 'UNIVERSITY_CREDIT';
+        const paymentMethod =
+            method === 'card'
+                ? 'CARD'
+                : method === 'cash'
+                    ? 'CASH'
+                    : method === 'mobile_wallet'
+                        ? 'MOBILE_WALLET'
+                        : 'UNIVERSITY_CREDIT';
 
         try {
             setBusy(true);
             await onPay?.({
                 method,
                 paymentMethod,
-                amount,
+                mobileWalletPhone: cleanMobilePhone,
+                amount: effectiveAmount,
                 currency,
                 details,
-                discountCode: method === 'cash' ? null : (discountCode.trim() || null),
+                discountCode: discountCode.trim() ? discountCode.trim().toUpperCase() : null,
             });
         } catch (err) {
             setFailure(err?.message || 'Payment could not be completed. Please try again.');
@@ -243,7 +306,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                     <MethodSelect value={method} onChange={changeMethod} />
                 </div>
 
-                {/* method body – one of three */}
+                {/* method body – one of four */}
                 <div className="pay-modal__body" key={method}>
                     {method === 'card' && (
                         <>
@@ -271,6 +334,36 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                         </>
                     )}
 
+                    {method === 'mobile_wallet' && (
+                        <>
+                            <div className="pay-chips" role="group" aria-label="Mobile wallet provider">
+                                {MOBILE_PROVIDERS.map((p) => (
+                                    <button
+                                        key={p}
+                                        type="button"
+                                        className={`pay-chip${f.mobileProvider === p ? ' is-on' : ''}`}
+                                        onClick={() => setF((s) => ({ ...s, mobileProvider: p }))}
+                                    >
+                                        {p}
+                                    </button>
+                                ))}
+                            </div>
+                            <Field label="Mobile wallet number (11 digits)" error={show('mobilePhone')}>
+                                <input
+                                    className="pay-input pay-input--mono"
+                                    inputMode="numeric"
+                                    maxLength={11}
+                                    placeholder="01XXXXXXXXX"
+                                    value={f.mobilePhone}
+                                    onChange={setFmt('mobilePhone', (v) => digits(v).slice(0, 11))}
+                                />
+                            </Field>
+                            <p className="pay-hint">
+                                Enter your 11-digit Egyptian mobile wallet number starting with 0. Your university wallet balance will not be deducted.
+                            </p>
+                        </>
+                    )}
+
                     {method === 'wallet' && (
                         <>
                             <div className="pay-balance">
@@ -286,12 +379,12 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                             {canAfford ? (
                                 <div className="pay-notice pay-notice--ok" role="status">
                                     <CheckCircle2 size={18} />
-                                    <span>Deduction: −{currency} {amount} (sufficient balance)</span>
+                                    <span>Deduction: −{currency} {effectiveAmount} (sufficient balance)</span>
                                 </div>
                             ) : (
                                 <div className="pay-notice pay-notice--bad" role="alert">
                                     <AlertCircle size={18} />
-                                    <span>Insufficient balance. Top up at least {currency} {shortBy} or choose Visa Card / Cash.</span>
+                                    <span>Insufficient balance. Top up at least {currency} {shortBy} or choose Visa Card, Mobile Wallet, or Cash.</span>
                                 </div>
                             )}
                         </>
@@ -314,19 +407,46 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                         </>
                     )}
 
-                    {/* offer code claimed on the Rewards page: the server checks it and takes the discount off the total */}
-                    {/* no discount code when paying cash at the venue */}
-                    {!isCash && (
-                        <Field label="Discount code (optional)">
-                            <input
-                                className="pay-input pay-input--mono"
-                                autoComplete="off"
-                                spellCheck={false}
-                                placeholder="Enter your offer code"
-                                value={discountCode}
-                                onChange={(e) => { setDiscountCode(e.target.value); setFailure(''); }}
-                            />
-                        </Field>
+                    {/* offer code claimed on the Rewards page: checked against checkoutType & applied across all payment methods */}
+                    {amount > 0 && (
+                        <div className="pay-field">
+                            <span className="pay-field__label">Discount code (optional)</span>
+                            <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                <input
+                                    className="pay-input pay-input--mono"
+                                    style={{ flex: 1 }}
+                                    autoComplete="off"
+                                    spellCheck={false}
+                                    placeholder="Enter your offer code"
+                                    value={discountCode}
+                                    onChange={(e) => {
+                                        setDiscountCode(e.target.value.toUpperCase());
+                                        setPromoState({ checking: false, applied: null, error: '' });
+                                        setFailure('');
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    className="pay-chip"
+                                    style={{ padding: '0 .9rem', whiteSpace: 'nowrap' }}
+                                    disabled={promoState.checking || !discountCode.trim()}
+                                    onClick={handleApplyCode}
+                                >
+                                    {promoState.checking ? 'Checking…' : 'Apply'}
+                                </button>
+                            </div>
+                            {promoState.error && (
+                                <span className="pay-field__error" role="alert">{promoState.error}</span>
+                            )}
+                            {promoState.applied && (
+                                <div className="pay-notice pay-notice--ok" role="status">
+                                    <CheckCircle2 size={16} />
+                                    <span>
+                                        Code <b>{promoState.applied.code}</b> applied ({promoState.applied.discountPercent}% off · −{currency} {promoState.applied.discountAmount.toFixed(2)})
+                                    </span>
+                                </div>
+                            )}
+                        </div>
                     )}
 
                     {failure && (
@@ -340,7 +460,9 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                 <footer className="pay-modal__foot">
                     <div>
                         <span className="pay-modal__total-label">Total due</span>
-                        <strong className="pay-modal__total">{currency} {amount}</strong>
+                        <strong className="pay-modal__total">
+                            {effectiveAmount === 0 && amount === 0 ? 'Free' : `${currency} ${effectiveAmount}`}
+                        </strong>
                     </div>
                     <button
                         type="button"
@@ -348,7 +470,7 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
                         onClick={handlePay}
                         disabled={busy || (method === 'wallet' && !canAfford)}
                     >
-                        {busy ? <Loader2 size={18} className="pay-spin" /> : isCash ? 'Book with cash' : 'Pay'}
+                        {busy ? <Loader2 size={18} className="pay-spin" /> : isCash ? 'Book with cash' : effectiveAmount === 0 ? 'Confirm' : 'Pay'}
                     </button>
                 </footer>
             </div>
@@ -362,10 +484,21 @@ function PaymentPanel({ amount, currency, walletBalance, defaultMethod = 'wallet
  *  amount        number   – total due (default 600)
  *  currency      string   – default 'EGP'
  *  walletBalance number   – user's wallet balance
+ *  checkoutType  string   – 'BOOKING' | 'PROGRAM' | 'EVENT' | 'TOURNAMENT'
  *  onClose()     called on X, backdrop click or Esc
- *  onPay({ method, paymentMethod, amount, currency, details })  may be async; throw to show an error
+ *  onPay({ method, paymentMethod, mobileWalletPhone, amount, currency, details, discountCode })
  */
-export default function PaymentModal({ open, amount = 600, currency = 'EGP', walletBalance = 0, defaultMethod = 'wallet', discountCode = '', onClose, onPay }) {
+export default function PaymentModal({
+    open,
+    amount = 600,
+    currency = 'EGP',
+    walletBalance = 0,
+    defaultMethod = 'wallet',
+    discountCode = '',
+    checkoutType = null,
+    onClose,
+    onPay,
+}) {
     if (!open) return null;                // unmounting resets all form state
     return (
         <PaymentPanel
@@ -374,6 +507,7 @@ export default function PaymentModal({ open, amount = 600, currency = 'EGP', wal
             walletBalance={walletBalance}
             defaultMethod={defaultMethod}
             discountCode={discountCode}
+            checkoutType={checkoutType}
             onClose={onClose}
             onPay={onPay}
         />
