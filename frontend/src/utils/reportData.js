@@ -59,6 +59,14 @@ export function periodRange({ period, month, year, now = new Date() }) {
         months.push({ key: monthKey(d), label: shortMonth(d) });
     }
 
+    // a single month is shown day by day, longer periods month by month
+    const days = [];
+    if (n === 1) {
+        for (let d = new Date(start); d <= end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+            days.push({ key: isoDate(d), label: String(d.getDate()), tip: longDate(d) });
+        }
+    }
+
     const title = n === 1
         ? `${MONTHS[start.getMonth()]} ${start.getFullYear()}`
         : `${MONTHS[start.getMonth()]} ${start.getFullYear()} – ${MONTHS[end.getMonth()]} ${end.getFullYear()}`;
@@ -67,6 +75,8 @@ export function periodRange({ period, month, year, now = new Date() }) {
         from: start,
         to: end,
         months,
+        days,
+        granularity: n === 1 ? 'day' : 'month',
         title,
         text: `${longDate(start)} – ${longDate(end)}`,
     };
@@ -79,27 +89,65 @@ export function periodRange({ period, month, year, now = new Date() }) {
 const num = (v) => Number(v) || 0;
 
 // every value the page reads has a safe default, so an empty period never crashes the page
-export function normalizeReport(raw, months) {
+const dayOf = (x) => String(x?.day ?? x?.date ?? '').slice(0, 10);
+
+export function normalizeReport(raw, range) {
     const r = raw ?? {};
     const b = r.bookings ?? {};
     const rev = r.revenue ?? {};
     const u = r.users ?? {};
     const a = r.activities ?? {};
 
-    // one entry for every month of the period, missing months are 0
-    const series = (list, field) => months.map((m) => ({
-        key: m.key,
-        label: m.label,
-        value: num((list ?? []).find((x) => x.month === m.key)?.[field]),
-    }));
+    const daily = range.granularity === 'day';
+    let dailyMissing = false;
 
-    const gross = series(rev.byMonth, 'gross');
+    // one entry for every day (1 month) or every month (longer periods), missing ones are 0
+    const series = (monthList, dayList, field) => {
+        if (daily && Array.isArray(dayList)) {
+            return range.days.map((d) => ({
+                key: d.key,
+                label: d.label,
+                tip: d.tip,
+                value: num(dayList.find((x) => dayOf(x) === d.key)?.[field]),
+            }));
+        }
+        if (daily) dailyMissing = true;
+        return range.months.map((m) => ({
+            key: m.key,
+            label: m.label,
+            tip: m.label,
+            value: num((monthList ?? []).find((x) => x.month === m.key)?.[field]),
+        }));
+    };
+
+    // bar charts of a single month are grouped in blocks of 5 days: 1-5, 6-10 ... up to the last day
+    const group = (list) => {
+        if (!daily || dailyMissing || list.length === 0) return list;
+        const tail = range.days[0].tip.split(' ').slice(1).join(' ');
+        const out = [];
+        for (let i = 0; i < list.length; i += 5) {
+            const part = list.slice(i, i + 5);
+            const from = i + 1;
+            const to = i + part.length;
+            out.push({
+                key: `${part[0].key}`,
+                label: from === to ? `${from}` : `${from}-${to}`,
+                tip: `${from}-${to} ${tail}`,
+                value: part.reduce((sum, x) => sum + x.value, 0),
+            });
+        }
+        return out;
+    };
+
+    const gross = series(rev.byMonth, rev.byDay, 'gross');
     const grossTotal = gross.reduce((sum, x) => sum + x.value, 0);
 
     return {
+        unit: daily && !dailyMissing ? 'day' : 'month',
+        dailyMissing,
         bookings: {
             total: num(b.total),
-            byMonth: series(b.byMonth, 'count'),
+            byMonth: group(series(b.byMonth, b.byDay, 'count')),
             status: {
                 completed: num(b.status?.completed),
                 active: num(b.status?.active),
@@ -125,7 +173,7 @@ export function normalizeReport(raw, months) {
             active: num(u.active),
             banned: num(u.banned),
             cancelledBookings: num(u.cancelledBookings),
-            registrationsByMonth: series(u.registrationsByMonth, 'count'),
+            registrationsByMonth: group(series(u.registrationsByMonth, u.registrationsByDay, 'count')),
         },
         activities: {
             programs: {
@@ -167,11 +215,16 @@ const hourLabel = (h) => `${pad(h)}:00–${pad(h + 1)}:00`;
 
 // each section becomes a titled table: [{ title, rows: [[...], ...] }]
 export function sectionTables(key, data) {
+    const per = data.unit === 'day' ? 'day' : 'month';
+    const Per = per[0].toUpperCase() + per.slice(1);
+    // bookings and registrations are grouped in blocks of 5 days when one month is chosen
+    const bar = data.unit === 'day' ? '5 days' : 'month';
+    const Bar = data.unit === 'day' ? 'Days' : 'Month';
     if (key === 'bookings') {
         const b = data.bookings;
         return [
             { title: 'Booking summary', rows: [['Total bookings', b.total], ['Completed', b.status.completed], ['Active', b.status.active], ['Cancelled', b.status.cancelled]] },
-            { title: 'Bookings per month', rows: [['Month', 'Bookings'], ...b.byMonth.map((m) => [m.label, m.value])] },
+            { title: `Bookings per ${bar}`, rows: [[Bar, 'Bookings'], ...b.byMonth.map((m) => [m.tip ?? m.label, m.value])] },
             { title: 'Most booked facilities', rows: [['Facility', 'Number of reservations'], ...b.topFacilities.map((f) => [f.name, f.reservations])] },
             { title: 'Peak booking hours', rows: [['Hour', 'Bookings'], ...b.peakHours.map((h) => [hourLabel(h.hour), h.count])] },
         ];
@@ -180,7 +233,7 @@ export function sectionTables(key, data) {
         const r = data.revenue;
         return [
             { title: 'Financial breakdown', rows: [['Gross booking revenue', money(r.gross)], ['Maintenance (20%)', money(r.maintenance)], ['Net university revenue (80%)', money(r.net)]] },
-            { title: 'Revenue per month', rows: [['Month', 'Gross revenue', 'Maintenance (20%)', 'Net revenue'], ...r.byMonth.map((m) => [m.label, money(m.value), money(m.value * 0.2), money(m.value * 0.8)])] },
+            { title: `Revenue per ${per}`, rows: [[Per, 'Gross revenue', 'Maintenance (20%)', 'Net revenue'], ...r.byMonth.map((m) => [m.tip ?? m.label, money(m.value), money(m.value * 0.2), money(m.value * 0.8)])] },
         ];
     }
     if (key === 'users') {
@@ -188,7 +241,7 @@ export function sectionTables(key, data) {
         return [
             { title: 'Registered users by role', rows: [['Students', u.byRole.students], ['Staff', u.byRole.staff], ['External users', u.byRole.external], ['Coaches', u.byRole.coaches]] },
             { title: 'Users in this period', rows: [['New registrations', u.registrations], ['Active users', u.active], ['Banned users', u.banned], ['Cancelled bookings', u.cancelledBookings]] },
-            { title: 'New registrations per month', rows: [['Month', 'Registrations'], ...u.registrationsByMonth.map((m) => [m.label, m.value])] },
+            { title: `New registrations per ${bar}`, rows: [[Bar, 'Registrations'], ...u.registrationsByMonth.map((m) => [m.tip ?? m.label, m.value])] },
         ];
     }
     const a = data.activities;

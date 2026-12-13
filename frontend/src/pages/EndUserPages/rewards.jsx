@@ -15,6 +15,17 @@ import { summarize, rewardStatus, POINTS_PER_SESSION } from '../../utils/account
 import '../../styles/account.css';
 import { notify } from '../../utils/notify';
 
+// where an offer can be used: everything, or only events / bookings / tournaments / programs
+const scopeLabel = (appliesTo) => {
+    const keys = (Array.isArray(appliesTo) ? appliesTo : [appliesTo]).filter(Boolean).map((v) => String(v).toLowerCase());
+    if (keys.length === 0 || keys.some((k) => /all/.test(k))) return 'All services';
+    const names = keys
+        .map((k) => (/event/.test(k) ? 'Events' : /tournament/.test(k) ? 'Tournaments' : /program/.test(k) ? 'Programs' : /book/.test(k) ? 'Bookings' : null))
+        .filter(Boolean);
+    const unique = [...new Set(names)];
+    return unique.length ? `${unique.join(' & ')} only` : appliesToLabel(appliesTo);
+};
+
 export default function Rewards() {
     const { data: user, loading: userLoading, error: userError, reload: reloadUser } = useAsync(getCurrentUser, null);
     const { data: bookings, loading, error, reload } = useAsync(getBookings, []);
@@ -114,29 +125,66 @@ export default function Rewards() {
                                         return (
                                             <article key={o.id} className={`offer-card${claimed ? ' offer-card--claimed' : ''}`}>
                                                 <span className="offer-card__icon"><Tag size={20} strokeWidth={1.8} /></span>
+
+                                                {/* title, and under it the code (from the database) once the offer is claimed */}
                                                 <div className="offer-card__body">
                                                     <h3>{o.title}</h3>
-                                                    {o.description && <p>{o.description}</p>}
-                                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.45rem' }}>
-                                                        <span className="offer-card__cost">{o.pointsCost} points</span>
-                                                        <span className="acct-chip" style={{ fontSize: '.7rem', padding: '.1rem .55rem' }}>
-                                                            {appliesToLabel(o.appliesTo)}
+
+                                                    {/* where the offer can be used, and the code (from the database) once it is claimed */}
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem 0.5rem', marginTop: '0.45rem' }}>
+                                                        <span
+                                                            style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '0.35rem',
+                                                                padding: '0.2rem 0.65rem',
+                                                                borderRadius: '999px',
+                                                                background: '#F5EEDC',
+                                                                color: '#5a4a44',
+                                                                fontSize: '0.72rem',
+                                                                fontWeight: 700,
+                                                                letterSpacing: '0.02em',
+                                                            }}
+                                                        >
+                                                            <i style={{ width: '0.4rem', height: '0.4rem', borderRadius: '50%', background: 'var(--red, #A6192E)' }} />
+                                                            {scopeLabel(o.appliesTo)}
                                                         </span>
+
+                                                        {claimed && o.code && (
+                                                            <span
+                                                                style={{
+                                                                    padding: '0.2rem 0.65rem',
+                                                                    border: '1px dashed #2f7d4f',
+                                                                    borderRadius: '0.5rem',
+                                                                    background: '#eaf6ee',
+                                                                    color: '#1f7a4d',
+                                                                    fontSize: '0.8rem',
+                                                                    fontWeight: 700,
+                                                                    letterSpacing: '0.05em',
+                                                                }}
+                                                            >
+                                                                {o.code}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
 
-                                                {claimed ? (
-                                                    <span className="offer-card__done"><Check size={15} strokeWidth={2.4} /> Claimed</span>
-                                                ) : (
-                                                    <button
-                                                        type="button"
-                                                        className="btn btn--maroon"
-                                                        disabled={missing > 0}
-                                                        onClick={() => setDialog({ type: 'confirm', offer: o })}
-                                                    >
-                                                        {missing > 0 ? `Need ${missing} more points` : 'Claim'}
-                                                    </button>
-                                                )}
+                                                {/* the points needed, with the Claim button right under them */}
+                                                <div style={{ display: 'grid', justifyItems: 'center', alignContent: 'center', gap: '0.45rem' }}>
+                                                    <span className="offer-card__cost">{o.pointsCost} points</span>
+                                                    {claimed ? (
+                                                        <span className="offer-card__done"><Check size={15} strokeWidth={2.4} /> Claimed</span>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn--maroon"
+                                                            disabled={missing > 0}
+                                                            onClick={() => setDialog({ type: 'confirm', offer: o })}
+                                                        >
+                                                            {missing > 0 ? `Need ${missing} more points` : 'Claim'}
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </article>
                                         );
                                     })}
@@ -176,6 +224,12 @@ export default function Rewards() {
                         <p className="xmodal__text">
                             You claimed <strong>{dialog.claim.title}</strong>. The points were deducted from your balance.
                         </p>
+                        {dialog.claim.code && (
+                            <>
+                                <p className="xmodal__text">Your code:</p>
+                                <div className="code-big" style={{ color: '#2f7d4f' }}>{dialog.claim.code}</div>
+                            </>
+                        )}
                         <div className="xmodal__actions">
                             <button type="button" className="btn btn--maroon" onClick={closeDialog}>Done</button>
                         </div>

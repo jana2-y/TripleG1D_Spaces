@@ -1,0 +1,500 @@
+/* ---------------- reports page: charts, breakdown and export popup ---------------- */
+/* colors: black, yellow and red only */
+
+.rep-grid {
+    align-items: stretch;
+}
+
+.rep-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.rep-card--wide {
+    grid-column: 1 / -1;
+}
+
+.rep-card--wide .rep-svg {
+    max-height: 17rem;
+}
+
+.rep-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.rep-donut-row {
+    flex: 1;
+    justify-content: center;
+}
+
+.rep-rank {
+    flex: 1;
+    align-content: start;
+}
+
+/* ---- financial breakdown ---- */
+.rep-fin {
+    display: grid;
+    margin: 0 0 1.1rem;
+}
+
+.rep-fin>div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .85rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.rep-fin dt {
+    color: var(--muted);
+}
+
+.rep-fin dd {
+    margin: 0;
+    font-weight: 800;
+    font-size: 1.05rem;
+}
+
+.rep-fin .rep-fin__net {
+    color: #c8102e;
+}
+
+.rep-split__bar {
+    height: .8rem;
+}
+
+.rep-split__legend {
+    display: flex;
+    justify-content: space-between;
+    margin: .55rem 0 0;
+    color: var(--muted);
+    font-size: .85rem;
+}
+
+/* ---- export popup ---- */
+.rep-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 1.2rem;
+    background: rgba(17, 17, 17, .55);
+    backdrop-filter: blur(3px);
+}
+
+.rep-modal {
+    width: min(34rem, 100%);
+    max-height: calc(100vh - 2.4rem);
+    overflow-y: auto;
+    padding: 1.5rem 1.6rem 1.6rem;
+    border-radius: 1.4rem;
+    background: var(--surface, #fff);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .3);
+    display: grid;
+    gap: .9rem;
+}
+
+.rep-modal__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.rep-modal__head h2 {
+    margin: 0;
+    font-size: 1.5rem;
+}
+
+.rep-modal__head p {
+    margin: .35rem 0 0;
+    color: var(--muted);
+    font-size: .92rem;
+}
+
+.rep-modal__x {
+    display: grid;
+    place-items: center;
+    width: 2.2rem;
+    height: 2.2rem;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--bg);
+    color: #111;
+    cursor: pointer;
+}
+
+.rep-modal__label {
+    margin: .4rem 0 0;
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.rep-options {
+    display: grid;
+    gap: .7rem;
+}
+
+.rep-option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .9rem;
+    width: 100%;
+    padding: .95rem 1.1rem;
+    border: 1.5px solid var(--border);
+    border-radius: 1rem;
+    background: var(--bg);
+    text-align: left;
+    color: #111;
+    cursor: pointer;
+}
+
+.rep-option span {
+    display: grid;
+    gap: .15rem;
+}
+
+.rep-option small {
+    color: var(--muted);
+    font-size: .84rem;
+}
+
+.rep-option__check {
+    display: grid;
+    place-items: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border: 2px solid var(--border);
+    border-radius: 50%;
+    color: #fff;
+}
+
+.rep-option--on {
+    border-color: #c8102e;
+    background: rgba(242, 194, 48, .22);
+}
+
+.rep-option--on .rep-option__check {
+    border-color: #c8102e;
+    background: #c8102e;
+}
+
+.rep-formats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .8rem;
+}
+
+.rep-format {
+    display: grid;
+    justify-items: center;
+    gap: .3rem;
+    padding: 1.1rem .8rem;
+    border: 1.5px solid var(--border);
+    border-radius: 1rem;
+    background: var(--bg);
+    color: #111;
+    cursor: pointer;
+}
+
+.rep-format small {
+    color: var(--muted);
+    font-size: .82rem;
+}
+
+.rep-format--on {
+    border-color: #c8102e;
+    background: #f2c230;
+}
+
+.rep-format--on small {
+    color: #111;
+}
+
+.rep-details {
+    padding: 1rem 1.2rem;
+    border-radius: 1rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+}
+
+.rep-details h3 {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    margin: 0 0 .4rem;
+    font-size: 1rem;
+}
+
+.rep-details dl {
+    display: grid;
+    margin: 0;
+}
+
+.rep-details dl>div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .6rem 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.rep-details dl>div:last-child {
+    border-bottom: 0;
+}
+
+.rep-details dt {
+    color: var(--muted);
+}
+
+.rep-details dd {
+    margin: 0;
+    font-weight: 700;
+    text-align: right;
+}
+
+.rep-generate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .55rem;
+    width: 100%;
+    padding: .95rem 1rem;
+    border: 0;
+    border-radius: 1rem;
+    background: #c8102e;
+    color: #fff;
+    font-weight: 800;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.rep-generate:hover {
+    filter: brightness(1.08);
+}
+
+@media (max-width: 520px) {
+    .rep-formats {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* the selected period card uses the same yellow as "Active" */
+.rep-period {
+    background: #f2c230;
+}
+
+/* ---------------- compact layout: the page should fit the screen without scrolling ---------------- */
+.rep-top {
+    align-items: start;
+}
+
+/* campus buttons on top, period / month / year below (the original layout) */
+.rep-top__filters {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+}
+
+.rep-top__side {
+    display: grid;
+    gap: .6rem;
+    align-self: start;
+}
+
+.rep-top__side .rep-period {
+    margin-top: 0;
+}
+
+.rep-top__side .rep-export-row {
+    justify-content: stretch;
+}
+
+.rep-top__side .rep-export-row .btn {
+    width: 100%;
+    justify-content: center;
+}
+
+.rep-grid {
+    gap: .8rem;
+}
+
+.rep-card {
+    padding: .9rem 1.2rem 1rem;
+}
+
+.rep-card .acct-card__title {
+    margin-bottom: .25rem;
+    font-size: 1.05rem;
+}
+
+.rep-card .rep-card__note {
+    margin: 0 0 .4rem;
+    font-size: .8rem;
+}
+
+.rep-svg,
+.rep-card--wide .rep-svg {
+    max-height: 10.5rem;
+}
+
+.rep-donut {
+    width: 8rem;
+    height: 8rem;
+}
+
+.rep-rank li {
+    padding: .4rem .7rem;
+}
+
+.rep-stats {
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    gap: .6rem;
+}
+
+.rep-stats .acct-stat {
+    padding: .6rem .8rem;
+}
+
+.rep-fin>div {
+    padding: .55rem 0;
+}
+
+.adm-tabs {
+    margin: .2rem 0;
+}
+
+@media (max-width: 900px) {
+    .rep-top__side {
+        align-self: start;
+    }
+}
+
+/* bookings tab: small cards on top (status + most booked), taller charts below */
+.rep-svg--tall,
+.rep-card--wide .rep-svg--tall {
+    max-height: 15.5rem;
+}
+
+.rep-grid--bookings .rep-donut {
+    width: 7rem;
+    height: 7rem;
+}
+
+.rep-grid--bookings .rep-donut-row {
+    gap: 1.6rem;
+}
+
+.rep-grid--bookings .rep-rank {
+    flex: 0;
+}
+
+/* bookings tab: 3 columns. left = activity, middle = status + most booked, right = peak hours */
+.rep-grid--bookings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.rep-col {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: .8rem;
+    min-width: 0;
+}
+
+.rep-grid--bookings .rep-donut {
+    width: 9.5rem;
+    height: 9.5rem;
+}
+
+.rep-grid--bookings .rep-donut-row {
+    flex: 0;
+    gap: 1.3rem;
+    padding: .2rem 0;
+}
+
+@media (max-width: 1100px) {
+    .rep-grid--bookings {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* users tab: 2 columns. left = user distribution + this period, right = registration trend */
+.rep-grid--users {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rep-col--even {
+    grid-template-rows: 1fr 1fr;
+}
+
+.rep-grid--users .rep-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 900px) {
+    .rep-grid--users {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* users tab: 3 cards in one row (distribution, this period, registration trend) */
+.rep-grid--users {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.rep-grid--users>.rep-col {
+    display: contents;
+}
+
+@media (max-width: 1100px) {
+    .rep-grid--users {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* users tab: narrower stat cards, bigger registration trend, no empty white space under the stats */
+.rep-grid--users {
+    grid-template-columns: minmax(0, .75fr) minmax(0, .75fr) minmax(0, 1.5fr);
+}
+
+.rep-grid--users .rep-stats {
+    flex: 1;
+    grid-auto-rows: 1fr;
+}
+
+.rep-grid--users .rep-stats .acct-stat {
+    display: grid;
+    align-content: center;
+}
+
+@media (max-width: 1100px) {
+    .rep-grid--users {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* a little shorter than before, so the page does not scroll */
+.rep-svg--tall,
+.rep-card--wide .rep-svg--tall {
+    max-height: 14.5rem;
+}
+
+.rep-grid--users .rep-svg--tall {
+    max-height: 14rem;
+}
+
+.rep-grid--users .rep-stats {
+    gap: .55rem;
+}
+
+.rep-grid--users .rep-stats .acct-stat {
+    padding: .5rem .8rem;
+}
