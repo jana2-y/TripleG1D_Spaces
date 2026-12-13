@@ -1,0 +1,231 @@
+/* Header extras + notifications sidebar. Uses the tokens from global.css */
+
+.icon-btn {
+    cursor: pointer;
+}
+
+.icon-btn.is-active {
+    background: var(--sand-dark);
+    border-color: var(--gold);
+}
+
+.icon-btn--primary.is-active {
+    background: var(--maroon-dark);
+}
+
+.header__balance {
+    padding: .35rem .85rem;
+    font-weight: 600;
+    transition: background .15s;
+}
+
+.header__balance:hover {
+    background: #f0d9dd;
+}
+
+.notif-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(17, 17, 17, .4);
+    backdrop-filter: blur(2px);
+    animation: notif-fade .15s ease-out;
+}
+
+.notif {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(100%, 25rem);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: -18px 0 50px rgba(17, 17, 17, .2);
+    animation: notif-slide .2s ease-out;
+}
+
+.notif__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.2rem 1.3rem 1rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.notif__title {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: var(--maroon-dark);
+}
+
+.notif__sub {
+    margin-top: .15rem;
+    font-size: .8rem;
+    color: var(--muted);
+}
+
+.notif__x {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.2rem;
+    height: 2.2rem;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--red);
+}
+
+.notif__x:hover {
+    background: var(--sand);
+}
+
+.notif__all {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    align-self: flex-end;
+    margin: .6rem 1.3rem 0;
+    padding: .35rem .6rem;
+    border: 0;
+    border-radius: .5rem;
+    background: transparent;
+    font-size: .8rem;
+    font-weight: 600;
+    color: var(--red);
+}
+
+.notif__all:hover:not(:disabled) {
+    background: var(--sand);
+}
+
+.notif__all:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+.notif__list {
+    flex: 1;
+    margin: 0;
+    padding: .5rem .7rem 1rem;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.notif-item {
+    display: flex;
+    align-items: flex-start;
+    gap: .7rem;
+    width: 100%;
+    padding: .85rem .8rem;
+    border: 0;
+    border-bottom: 1px solid #EDE6D3;
+    border-radius: .7rem;
+    background: transparent;
+    text-align: left;
+    color: var(--text);
+}
+
+.notif-item:hover {
+    background: #FAF5E8;
+}
+
+.notif-item.is-unread {
+    background: #FAF5E8;
+}
+
+.notif-item__dot {
+    flex-shrink: 0;
+    width: .55rem;
+    height: .55rem;
+    margin-top: .4rem;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.notif-item.is-unread .notif-item__dot {
+    background: var(--red);
+}
+
+.notif-item--danger.is-unread .notif-item__dot {
+    background: var(--rose-text);
+}
+
+.notif-item__body {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: .15rem;
+}
+
+.notif-item__body strong {
+    font-size: .92rem;
+    font-weight: 600;
+}
+
+.notif-item__body span {
+    font-size: .82rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.notif-item--danger .notif-item__body strong {
+    color: var(--rose-text);
+}
+
+.notif-item__time {
+    flex-shrink: 0;
+    font-size: .72rem;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.notif__empty {
+    flex: 1;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: .6rem;
+    padding: 2rem 1.5rem;
+    text-align: center;
+    color: var(--muted);
+}
+
+.notif__empty small {
+    max-width: 18rem;
+    line-height: 1.5;
+}
+
+@keyframes notif-fade {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes notif-slide {
+    from {
+        transform: translateX(24px);
+        opacity: 0;
+    }
+
+    to {
+        transform: none;
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .notif-backdrop,
+    .notif {
+        animation: none;
+    }
+}
